@@ -1,26 +1,46 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  /* Palet PRD bagian 6.9 */
+  --color-teal-dark: #0f2c33;
+  --color-primary: #21616a;
+  --color-accent: #2e9ca0;
+  --color-highlight: #efa00f;
+  --color-plum: #533946;
+  --color-sand: #e6d1b4;
+
+  --color-cream: #fbf7f1;
+  --color-surface: #ffffff;
+  --color-border: #e8dfd1;
+  --color-muted: #5a6b6f;
+  --color-success: #2f7a4d;
+  --color-danger: #b23a2e;
+  --color-amber-dark: #8a5700;
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    background-color: var(--color-cream);
+    color: var(--color-teal-dark);
+    font-family: var(--font-sans);
+    font-size: 1rem;
   }
-}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  /* Isi 14px di desktop, 16px di ponsel (PRD 6.9) */
+  @media (min-width: 768px) {
+    body {
+      font-size: 0.875rem;
+    }
+  }
+
+  /* Angka di tabel rata dengan tabular-nums */
+  table,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 }

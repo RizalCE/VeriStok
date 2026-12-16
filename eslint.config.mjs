@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Folder tooling lokal (skill, plan), bukan kode proyek.
+    ".opencode/**",
+    ".docs/**",
   ]),
 ]);
 

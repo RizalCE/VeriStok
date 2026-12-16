@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+enum TransactionType {
+  OPENING
+  IN
+  OUT
+  ADJUSTMENT
+}
+
+enum TransactionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ItemDirection {
+  INCREASE
+  DECREASE
+}
+
+model User {
+  id                 String  @id @db.Uuid
+  name               String
+  email              String  @unique
+  role               Role    @default(STAFF)
+  isActive           Boolean @default(true)
+  mustChangePassword Boolean @default(false)
+
+  createdTransactions Transaction[] @relation("TransactionCreatedBy")
+  approvedTransactions Transaction[] @relation("TransactionApprovedBy")
+  auditLogs           AuditLog[]
+
+  @@map("users")
+}
+
+model Category {
+  id         String  @id @default(uuid()) @db.Uuid
+  name       String
+  isArchived Boolean @default(false)
+
+  products Product[]
+
+  @@map("categories")
+}
+
+model Unit {
+  id           String  @id @default(uuid()) @db.Uuid
+  code         String  @unique
+  name         String
+  allowDecimal Boolean
+
+  products Product[]
+
+  @@map("units")
+}
+
+model Supplier {
+  id         String  @id @default(uuid()) @db.Uuid
+  name       String
+  contact    String?
+  isArchived Boolean @default(false)
+
+  transactions Transaction[]
+
+  @@map("suppliers")
+}
+
+model Product {
+  id                String  @id @default(uuid()) @db.Uuid
+  sku               String  @unique
+  name              String
+  categoryId        String  @db.Uuid
+  unitId            String  @db.Uuid
+  minStock          Decimal @default(0) @db.Decimal(12, 3)
+  expiryWarningDays Int     @default(30)
+  isArchived        Boolean @default(false)
+
+  category Category @relation(fields: [categoryId], references: [id])
+  unit     Unit     @relation(fields: [unitId], references: [id])
+
+  batches   StockBatch[]
+  items     TransactionItem[]
+
+  @@index([categoryId])
+  @@index([unitId])
+  @@map("products")
+}
+
+model StockBatch {
+  id               String    @id @default(uuid()) @db.Uuid
+  productId        String    @db.Uuid
+  batchCode        String
+  expiryDate       DateTime? @db.Date
+  quantity         Decimal   @default(0) @db.Decimal(12, 3)
+  reservedQuantity Decimal   @default(0) @db.Decimal(12, 3)
+  createdAt        DateTime  @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+
+  items TransactionItem[]
+
+  @@index([productId])
+  @@map("stock_batches")
+}
+
+model Transaction {
+  id              String            @id @default(uuid()) @db.Uuid
+  type            TransactionType
+  status          TransactionStatus @default(PENDING)
+  supplierId      String?           @db.Uuid
+  createdById     String            @db.Uuid
+  approvedById    String?           @db.Uuid
+  rejectionReason String?
+  cancelReason    String?
+  idempotencyKey  String
+  requestHash     String
+  createdAt       DateTime          @default(now())
+  decidedAt       DateTime?
+
+  supplier   Supplier? @relation(fields: [supplierId], references: [id])
+  createdBy  User      @relation("TransactionCreatedBy", fields: [createdById], references: [id])
+  approvedBy User?     @relation("TransactionApprovedBy", fields: [approvedById], references: [id])
+
+  items TransactionItem[]
+
+  @@unique([createdById, idempotencyKey])
+  @@index([status, createdAt])
+  @@index([createdById])
+  @@map("transactions")
+}
+
+model TransactionItem {
+  id            String        @id @default(uuid()) @db.Uuid
+  transactionId String        @db.Uuid
+  productId     String        @db.Uuid
+  batchId       String?       @db.Uuid
+  batchCode     String
+  expiryDate    DateTime?     @db.Date
+  quantity      Decimal       @db.Decimal(12, 3)
+  direction     ItemDirection
+  purchasePrice Decimal?      @db.Decimal(12, 3)
+  reason        String?
+
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+  product     Product     @relation(fields: [productId], references: [id])
+  batch       StockBatch? @relation(fields: [batchId], references: [id])
+
+  @@index([transactionId])
+  @@index([productId])
+  @@map("transaction_items")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  action    String
+  entity    String
+  entityId  String?
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model LoginAttempt {
+  id          String    @id @default(uuid()) @db.Uuid
+  email       String
+  ip          String
+  failedCount Int       @default(0)
+  lockedUntil DateTime?
+
+  @@unique([email, ip])
+  @@index([email])
+  @@map("login_attempts")
+}
