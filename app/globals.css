@@ -1,26 +1,95 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
-@theme {
-  /* Palet PRD bagian 6.9 */
-  --color-teal-dark: #0f2c33;
-  --color-primary: #21616a;
-  --color-accent: #2e9ca0;
-  --color-highlight: #efa00f;
-  --color-plum: #533946;
-  --color-sand: #e6d1b4;
+/* Palet PRD bagian 6.9 + token semantik shadcn/ui.
+   Nilai warna tidak diubah dari PRD; shadcn/ui memakai nama token standarnya
+   (background, primary, border, ...) yang di sini diisi warna PRD. */
+:root {
+  --teal-dark: #0f2c33;
+  --primary: #21616a;
+  --accent: #2e9ca0;
+  --highlight: #efa00f;
+  --plum: #533946;
+  --sand: #e6d1b4;
+  --cream: #fbf7f1;
+  --surface: #ffffff;
+  --border: #e8dfd1;
+  --muted-ink: #5a6b6f;
+  --success: #2f7a4d;
+  --danger: #b23a2e;
+  --amber-dark: #8a5700;
 
-  --color-cream: #fbf7f1;
-  --color-surface: #ffffff;
-  --color-border: #e8dfd1;
-  --color-muted: #5a6b6f;
-  --color-success: #2f7a4d;
-  --color-danger: #b23a2e;
-  --color-amber-dark: #8a5700;
+  /* token shadcn/ui */
+  --background: var(--cream);
+  --foreground: var(--teal-dark);
+  --card: var(--surface);
+  --card-foreground: var(--teal-dark);
+  --popover: var(--surface);
+  --popover-foreground: var(--teal-dark);
+  --primary-foreground: var(--surface);
+  --secondary: var(--sand);
+  --secondary-foreground: var(--teal-dark);
+  --muted: #f2e9da;
+  --muted-foreground: var(--muted-ink);
+  --accent-foreground: var(--surface);
+  --destructive: var(--danger);
+  --destructive-foreground: var(--surface);
+  --input: var(--border);
+  --ring: var(--accent);
+  --chart-1: var(--primary);
+  --chart-2: var(--accent);
+  --chart-3: var(--highlight);
+  --chart-4: var(--plum);
+  --chart-5: var(--muted-ink);
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* warna PRD yang dipakai langsung oleh kelas utilitas */
+  --color-teal-dark: var(--teal-dark);
+  --color-highlight: var(--highlight);
+  --color-plum: var(--plum);
+  --color-sand: var(--sand);
+  --color-cream: var(--cream);
+  --color-surface: var(--surface);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-amber-dark: var(--amber-dark);
 
   --font-sans: var(--font-inter), system-ui, sans-serif;
 
   --text-sm: 0.875rem;
   --text-base: 1rem;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
 @layer base {

@@ -114,6 +114,12 @@ model StockBatch {
   items TransactionItem[]
 
   @@index([productId])
+  // Unik per produk + kode batch + tanggal kedaluwarsa.
+  // Di database index ini dibuat manual dengan NULLS NOT DISTINCT (Prisma tidak mendukung
+  // opsi itu, jadi @@unique di sini hanya untuk menjaga diff migrasi tetap kosong).
+  // Jangan biarkan Prisma membuat ulang index ini sebagai NULLS DISTINCT:
+  // batch tanpa kedaluwarsa harus dianggap sama oleh test "menolak batch dengan kode ... sama".
+  @@unique([productId, batchCode, expiryDate])
   @@map("stock_batches")
 }
 
