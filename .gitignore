@@ -47,3 +47,6 @@ next-env.d.ts
 # tools
 .docs/
 .opencode/
+
+# figcraft wireframe (lokal, dipakai untuk iterasi desain - tidak di-share)
+/design/
