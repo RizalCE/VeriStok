@@ -81,7 +81,8 @@
   --color-danger: var(--danger);
   --color-amber-dark: var(--amber-dark);
 
-  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta-sans), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 
   --text-sm: 0.875rem;
   --text-base: 1rem;
