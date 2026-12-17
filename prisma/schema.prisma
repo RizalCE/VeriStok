@@ -39,6 +39,9 @@ model User {
   role               Role    @default(STAFF)
   isActive           Boolean @default(true)
   mustChangePassword Boolean @default(false)
+  // Waktu password terakhir diganti/di-reset. Dipakai membandingkan klaim iat JWT
+  // agar sesi yang dibuat sebelum reset otomatis tidak berlaku lagi (F02).
+  passwordChangedAt DateTime?
 
   createdTransactions Transaction[] @relation("TransactionCreatedBy")
   approvedTransactions Transaction[] @relation("TransactionApprovedBy")
