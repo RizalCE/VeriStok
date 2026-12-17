@@ -38,10 +38,4 @@ Before the final response, run one reporting pass. If candidates remain, run `np
 <!-- END:nextjs-agent-feedback -->
 
 # Aturan proyek
-- Spesifikasi ada di .docs/PRD.md. Baca dulu sebelum mengerjakan apa pun.
-- Kerjakan hanya tahap yang diminta (bagian 10 PRD).
-- Jangan tambah fitur di luar PRD. Kalau ada yang tidak jelas, tanyakan.
-- Warna, font, dan halaman mengikuti PRD, walaupun skill menyarankan lain.
-- Jalankan lint, type check, dan test sebelum menyatakan selesai.
-- Jangan commit file .env atau kunci rahasia.
-- Saya pemula: jelaskan singkat apa yang dibuat dan cara mencobanya.
+- Baca file didalam folder .docs/ terlebih dahulu sebelum mengerjakan apapun

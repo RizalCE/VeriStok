@@ -50,6 +50,12 @@ export default function Home() {
       )}
 
       <div className="flex flex-wrap items-center justify-center gap-2">
+        <Button asChild variant="outline">
+          <Link href="/barang">Barang</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href="/master">Master data</Link>
+        </Button>
         {me?.role === "OWNER" ? (
           <Button asChild variant="outline">
             <Link href="/users">Kelola user</Link>
