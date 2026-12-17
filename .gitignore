@@ -28,7 +28,8 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.pnpm-debug.log*
+pnpm-debug.log*
+*.log
 
 # env files (can opt-in for committing if needed)
 .env*
@@ -47,3 +48,6 @@ next-env.d.ts
 # tools
 .docs/
 .opencode/
+
+# figcraft wireframe (lokal, dipakai untuk iterasi desain - tidak di-share)
+/design/
