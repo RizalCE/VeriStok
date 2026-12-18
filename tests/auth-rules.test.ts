@@ -28,7 +28,6 @@ beforeEach(async () => {
 
 afterAll(async () => {
   await db.user.deleteMany({ where: { id: { in: createdUserIds } } });
-  await db.$disconnect();
 });
 
 describe("kunci login (PRD F01)", () => {

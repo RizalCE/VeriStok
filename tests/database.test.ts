@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 let productId: string;
 let transactionId: string;
+let userId: string;
 
 beforeAll(async () => {
   const category = await db.category.create({ data: { name: "Kategori Test" } });
@@ -19,6 +20,7 @@ beforeAll(async () => {
     },
   });
   productId = product.id;
+  userId = user.id;
 
   const transaction = await db.transaction.create({
     data: {
@@ -36,9 +38,10 @@ afterAll(async () => {
   await db.transaction.deleteMany({ where: { id: transactionId } });
   await db.stockBatch.deleteMany({ where: { productId } });
   await db.product.deleteMany({ where: { id: productId } });
-  await db.user.deleteMany({ where: { email: { contains: "@example.com" } } });
+  // Hanya user milik test ini, bukan semua user dengan email "@example.com"
+  // (user test lain dibuat oleh file test lain dan masih dirujuk transaksinya).
+  await db.user.deleteMany({ where: { id: userId } });
   await db.category.deleteMany({ where: { name: "Kategori Test" } });
-  await db.$disconnect();
 });
 
 describe("batasan database (dicek terhadap PostgreSQL asli)", () => {

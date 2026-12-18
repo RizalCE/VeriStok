@@ -8,6 +8,9 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     // Test memakai PostgreSQL asli, jadi jalannya berurutan dan tidak paralel.
     fileParallelism: false,
+    // Jangan memanggil db.$disconnect() di afterAll: instance Prisma di-cache di
+    // globalThis, jadi file test berikutnya memakai koneksi yang sudah diputus
+    // dan gagal dengan "Server has closed the connection".
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },
