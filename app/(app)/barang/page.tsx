@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiFetch } from "@/lib/api-client";
+import { parseAngka } from "@/lib/angka";
 
 type Unit = { id: string; code: string; name: string; allowDecimal: boolean };
 type Category = { id: string; name: string; isArchived: boolean };
@@ -142,13 +143,27 @@ export default function BarangPage() {
     setSaving(true);
     setError(null);
 
+    const minStock = parseAngka(form.minStock);
+    const expiryWarningDays = parseAngka(form.expiryWarningDays);
+
+    if (minStock === null || minStock < 0) {
+      setError("Stok minimum harus berupa angka, contoh 5.");
+      setSaving(false);
+      return;
+    }
+    if (expiryWarningDays === null || expiryWarningDays < 0 || expiryWarningDays > 365) {
+      setError("Peringatan kedaluwarsa harus angka 0-365 hari.");
+      setSaving(false);
+      return;
+    }
+
     const payload = {
       sku: form.sku,
       name: form.name,
       categoryId: form.categoryId,
       unitId: form.unitId,
-      minStock: Number(form.minStock),
-      expiryWarningDays: Number(form.expiryWarningDays),
+      minStock,
+      expiryWarningDays: Math.round(expiryWarningDays),
     };
 
     try {
@@ -370,9 +385,9 @@ export default function BarangPage() {
                 <Label htmlFor="minStock">Stok minimum</Label>
                 <Input
                   id="minStock"
-                  type="number"
-                  min="0"
-                  step="0.001"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="5"
                   value={form.minStock}
                   onChange={(event) => setForm({ ...form, minStock: event.target.value })}
                 />
@@ -381,9 +396,9 @@ export default function BarangPage() {
                 <Label htmlFor="expiryWarningDays">Peringatan (hari)</Label>
                 <Input
                   id="expiryWarningDays"
-                  type="number"
-                  min="0"
-                  max="365"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="30"
                   value={form.expiryWarningDays}
                   onChange={(event) => setForm({ ...form, expiryWarningDays: event.target.value })}
                 />

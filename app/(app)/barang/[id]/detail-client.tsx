@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiFetch } from "@/lib/api-client";
+import { formatAngka } from "@/lib/angka";
 
 type Product = {
   id: string;
@@ -210,7 +211,9 @@ export default function DetailBarang({ id }: { id: string }) {
                       <TableCell>{price.supplierName ?? "-"}</TableCell>
                       <TableCell className="font-mono text-xs">{price.batchCode}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums">{price.quantity}</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">{price.purchasePrice ?? "-"}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {price.purchasePrice === null ? "-" : formatAngka(price.purchasePrice)}
+                      </TableCell>
                     </TableRow>
                   ))
                 )}

@@ -20,7 +20,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         entity: "user",
         entityId: id,
         before: Prisma.DbNull,
-        after: Prisma.DbNull,
+        // Password tidak boleh masuk audit log, jadi hanya ditandai bahwa
+        // password pengguna ini sudah diganti (PRD bagian 8).
+        after: { passwordReset: true } as Prisma.InputJsonValue,
       },
     });
 
