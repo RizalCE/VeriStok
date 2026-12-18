@@ -309,6 +309,9 @@ export default function MasterPage() {
                   value={contact}
                   onChange={(event) => setContact(event.target.value)}
                 />
+                <p className="text-xs text-muted-foreground">
+                  Boleh telepon atau email. Supaya konsisten, tulis dengan format yang sama, contoh 0812 3456 789.
+                </p>
               </div>
             ) : null}
 

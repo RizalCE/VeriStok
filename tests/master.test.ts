@@ -81,7 +81,6 @@ afterAll(async () => {
   await db.category.deleteMany({ where: { id: { in: createdCategories } } });
   await db.supplier.deleteMany({ where: { name: { startsWith: "Supplier Uji" } } });
   await db.user.deleteMany({ where: { id: { in: createdUsers } } });
-  await db.$disconnect();
 });
 
 describe("hak akses master data (PRD F03, F04)", () => {

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ApiError } from "@/lib/api";
+import { writeAudit } from "@/lib/audit";
+import { todayWib } from "@/lib/stock";
 import { Prisma } from "@/lib/generated/prisma/client";
 import type { SessionUser } from "@/lib/auth";
 
@@ -60,11 +62,7 @@ const productSelect = {
 } satisfies Prisma.ProductSelect;
 
 /** Tanggal hari ini di WIB (Asia/Jakarta) sebagai midnight UTC. */
-export function todayWib(): Date {
-  const now = new Date();
-  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-  return new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()));
-}
+/** Stok tersedia per produk: jumlah dikurangi booking, batch kedaluwarsa tidak dihitung. */
 
 /** Hanya Owner dan Admin yang boleh mengubah master data (matriks izin PRD bagian 3). */
 export function assertCanManageMaster(user: SessionUser) {
@@ -106,26 +104,6 @@ async function assertCategoryAndUnit(categoryId: string, unitId: string) {
 
   const unit = await db.unit.findUnique({ where: { id: unitId } });
   if (!unit) throw new ApiError(400, "VALIDATION_ERROR", "Satuan tidak ditemukan.");
-}
-
-async function writeAudit(
-  actor: SessionUser,
-  action: string,
-  entity: string,
-  entityId: string,
-  before: unknown,
-  after: unknown,
-) {
-  await db.auditLog.create({
-    data: {
-      userId: actor.id,
-      action,
-      entity,
-      entityId,
-      before: (before ?? Prisma.DbNull) as Prisma.InputJsonValue,
-      after: (after ?? Prisma.DbNull) as Prisma.InputJsonValue,
-    },
-  });
 }
 
 /* ------------------------------ Produk ------------------------------ */

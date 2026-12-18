@@ -56,6 +56,14 @@ export default function Home() {
         <Button asChild variant="outline">
           <Link href="/master">Master data</Link>
         </Button>
+        <Button asChild variant="outline">
+          <Link href="/transaksi">Transaksi</Link>
+        </Button>
+        {me?.role === "OWNER" || me?.role === "ADMIN" ? (
+          <Button asChild variant="outline">
+            <Link href="/persetujuan">Persetujuan</Link>
+          </Button>
+        ) : null}
         {me?.role === "OWNER" ? (
           <Button asChild variant="outline">
             <Link href="/users">Kelola user</Link>
