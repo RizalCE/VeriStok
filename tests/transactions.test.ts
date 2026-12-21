@@ -477,6 +477,13 @@ describe("daftar dan detail transaksi", () => {
 
 /* --------------------------- Barang keluar (F07) --------------------------- */
 
+/** Tanggal YYYY-MM-DD beberapa hari dari hari ini, supaya test tidak usang. */
+function hariPartition(offset: number) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
 async function makeStocked(
   quantity: number,
   options: { batchCode?: string; expiryDate?: string | null } = {},
@@ -577,13 +584,13 @@ describe("barang keluar (PRD F07)", () => {
     const product = await makeProduct();
     const lambat = await makeIn(owner, {
       product,
-      items: [{ productId: product.id, quantity: 10, batchCode: "LAMBAT", expiryDate: "2027-06-01" }],
+      items: [{ productId: product.id, quantity: 10, batchCode: "LAMBAT", expiryDate: hariPartition(90) }],
     });
     await approveTransaction(owner, lambat.result.transaction.id);
 
     const cepat = await makeIn(owner, {
       product,
-      items: [{ productId: product.id, quantity: 10, batchCode: "CEPAT", expiryDate: "2027-03-01" }],
+      items: [{ productId: product.id, quantity: 10, batchCode: "CEPAT", expiryDate: hariPartition(30) }],
     });
     await approveTransaction(owner, cepat.result.transaction.id);
 
@@ -607,10 +614,10 @@ describe("barang keluar (PRD F07)", () => {
   });
 
   it("saran batch FEFO mengikuti urutan kedaluwarsa", async () => {
-    const product = await makeStocked(10, { batchCode: "LAMBAT", expiryDate: "2027-06-01" });
+    const product = await makeStocked(10, { batchCode: "LAMBAT", expiryDate: hariPartition(90) });
     const cepat = await makeIn(owner, {
       product,
-      items: [{ productId: product.id, quantity: 10, batchCode: "CEPAT", expiryDate: "2027-03-01" }],
+      items: [{ productId: product.id, quantity: 10, batchCode: "CEPAT", expiryDate: hariPartition(30) }],
     });
     await approveTransaction(owner, cepat.result.transaction.id);
 
