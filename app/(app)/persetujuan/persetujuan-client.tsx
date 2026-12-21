@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api-client";
 import { formatAngka } from "@/lib/angka";
+import { JENIS_TRANSAKSI, OUT_REASON_LABEL } from "@/lib/jenis-transaksi";
 
 type Transaction = {
   id: string;
@@ -28,6 +29,7 @@ type Transaction = {
     batchCode: string;
     expiryDate: string | null;
     purchasePrice: number | null;
+    reason: string | null;
     product: { name: string; sku: string; unit: { name: string } };
   }[];
   createdAt: string;
@@ -135,7 +137,7 @@ export default function PersetujuanClient() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-col gap-1">
                   <p className="font-medium text-teal-dark">
-                    {transaction.type === "IN" ? "Barang masuk" : "Stok awal"}
+                    {JENIS_TRANSAKSI[transaction.type] ?? transaction.type}
                     {transaction.supplier ? ` · ${transaction.supplier.name}` : ""}
                   </p>
                   <p className="text-sm text-muted-foreground">
@@ -154,6 +156,11 @@ export default function PersetujuanClient() {
                       {item.quantity} {item.product.unit.name}
                     </span>
                     <span className="text-muted-foreground">batch {item.batchCode}</span>
+                    {item.reason ? (
+                      <span className="text-muted-foreground">
+                        alasan {OUT_REASON_LABEL[item.reason] ?? item.reason}
+                      </span>
+                    ) : null}
                     {item.purchasePrice !== null ? (
                       <span className="font-mono tabular-nums">Rp {formatAngka(item.purchasePrice)}</span>
                     ) : null}
