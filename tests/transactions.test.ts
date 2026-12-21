@@ -6,9 +6,11 @@ import {
   cancelTransaction,
   createOpening,
   createTransaction,
+  expirePendingTransactions,
   getTransaction,
   listTransactions,
   rejectTransaction,
+  suggestBatches,
 } from "@/lib/transactions";
 import { createCategory, createProduct, createSupplier } from "@/lib/master";
 import type { SessionUser } from "@/lib/auth";
@@ -470,5 +472,279 @@ describe("daftar dan detail transaksi", () => {
 
     const list = await listTransactions(owner, { page: 1, pageSize: 100, type: "IN", status: "PENDING" });
     expect(list.data.some((item) => item.id === result.transaction.id)).toBe(true);
+  });
+});
+
+/* --------------------------- Barang keluar (F07) --------------------------- */
+
+/** Tanggal YYYY-MM-DD beberapa hari dari hari ini, supaya test tidak usang. */
+function hariPartition(offset: number) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+async function makeStocked(
+  quantity: number,
+  options: { batchCode?: string; expiryDate?: string | null } = {},
+) {
+  const product = await makeProduct();
+  const { result } = await makeIn(owner, {
+    product,
+    items: [
+      {
+        productId: product.id,
+        quantity,
+        batchCode: options.batchCode ?? "S1",
+        expiryDate: options.expiryDate ?? null,
+      },
+    ],
+  });
+  await approveTransaction(owner, result.transaction.id);
+
+  return product;
+}
+
+async function makeOut(actor: SessionUser, productId: string, quantity: number, reason = "TO_STORE") {
+  const result = await createTransaction(
+    actor,
+    { type: "OUT", reason, items: [{ productId, quantity }] },
+    `uji-${crypto.randomUUID()}`,
+  );
+  createdTransactions.push(result.transaction.id);
+
+  return result;
+}
+
+describe("barang keluar (PRD F07)", () => {
+  it("stok tidak berubah dan booking naik saat pengajuan", async () => {
+    const product = await makeStocked(30);
+
+    const { transaction } = await makeOut(staff, product.id, 5);
+    expect(transaction.status).toBe("PENDING");
+
+    const batch = await db.stockBatch.findFirstOrThrow({ where: { productId: product.id } });
+    expect(batch.quantity.toNumber()).toBe(30);
+    expect(batch.reservedQuantity.toNumber()).toBe(5);
+  });
+
+  it("menolak pengajuan yang melebihi stok", async () => {
+    const product = await makeStocked(30);
+
+    await expect(makeOut(staff, product.id, 31)).rejects.toMatchObject({
+      status: 409,
+      code: "INSUFFICIENT_STOCK",
+    });
+  });
+
+  it("menolak pengajuan ketika stok sudah dibooking", async () => {
+    const product = await makeStocked(30);
+    await makeOut(staff, product.id, 25);
+
+    await expect(makeOut(staff, product.id, 20)).rejects.toMatchObject({
+      status: 409,
+      code: "INSUFFICIENT_STOCK",
+    });
+  });
+
+  it("menyetujui barang keluar menurunkan stok dan booking", async () => {
+    const product = await makeStocked(30);
+    const { transaction } = await makeOut(staff, product.id, 5);
+
+    await approveTransaction(admin, transaction.id);
+
+    const batch = await db.stockBatch.findFirstOrThrow({ where: { productId: product.id } });
+    expect(batch.quantity.toNumber()).toBe(25);
+    expect(batch.reservedQuantity.toNumber()).toBe(0);
+  });
+
+  it("menolak barang keluar melepas booking tanpa mengubah stok", async () => {
+    const product = await makeStocked(30);
+    const { transaction } = await makeOut(staff, product.id, 5);
+
+    await rejectTransaction(admin, transaction.id, { reason: "Tidak jadi dikirim" });
+
+    const batch = await db.stockBatch.findFirstOrThrow({ where: { productId: product.id } });
+    expect(batch.quantity.toNumber()).toBe(30);
+    expect(batch.reservedQuantity.toNumber()).toBe(0);
+  });
+
+  it("membatalkan barang keluar melepas booking tanpa mengubah stok", async () => {
+    const product = await makeStocked(30);
+    const { transaction } = await makeOut(staff, product.id, 5);
+
+    await cancelTransaction(staff, transaction.id, {});
+
+    const batch = await db.stockBatch.findFirstOrThrow({ where: { productId: product.id } });
+    expect(batch.quantity.toNumber()).toBe(30);
+    expect(batch.reservedQuantity.toNumber()).toBe(0);
+  });
+
+  it("FEFO mengambil batch yang paling cepat kedaluwarsa lebih dulu", async () => {
+    const product = await makeProduct();
+    const lambat = await makeIn(owner, {
+      product,
+      items: [{ productId: product.id, quantity: 10, batchCode: "LAMBAT", expiryDate: hariPartition(90) }],
+    });
+    await approveTransaction(owner, lambat.result.transaction.id);
+
+    const cepat = await makeIn(owner, {
+      product,
+      items: [{ productId: product.id, quantity: 10, batchCode: "CEPAT", expiryDate: hariPartition(30) }],
+    });
+    await approveTransaction(owner, cepat.result.transaction.id);
+
+    const { transaction } = await makeOut(staff, product.id, 15);
+    expect(transaction.items[0].batchCode).toBe("CEPAT");
+    expect(transaction.items[0].quantity).toBe(10);
+    expect(transaction.items[1].batchCode).toBe("LAMBAT");
+    expect(transaction.items[1].quantity).toBe(5);
+  });
+
+  it("batch kedaluwarsa hanya boleh keluar dengan alasan kedaluwarsa atau retur", async () => {
+    const product = await makeStocked(5, { batchCode: "LAMA", expiryDate: "2020-01-01" });
+
+    await expect(makeOut(staff, product.id, 5, "TO_STORE")).rejects.toMatchObject({
+      status: 409,
+      code: "INSUFFICIENT_STOCK",
+    });
+
+    const boleh = await makeOut(staff, product.id, 5, "EXPIRED");
+    expect(boleh.transaction.status).toBe("PENDING");
+  });
+
+  it("saran batch FEFO mengikuti urutan kedaluwarsa", async () => {
+    const product = await makeStocked(10, { batchCode: "LAMBAT", expiryDate: hariPartition(90) });
+    const cepat = await makeIn(owner, {
+      product,
+      items: [{ productId: product.id, quantity: 10, batchCode: "CEPAT", expiryDate: hariPartition(30) }],
+    });
+    await approveTransaction(owner, cepat.result.transaction.id);
+
+    const saran = await suggestBatches({ productId: product.id, quantity: 15, reason: "TO_STORE" });
+
+    expect(saran.sufficient).toBe(true);
+    expect(saran.totalAvailable).toBe(20);
+    expect(saran.batches[0].batchCode).toBe("CEPAT");
+    expect(saran.batches[0].quantity).toBe(10);
+    expect(saran.batches[1].batchCode).toBe("LAMBAT");
+    expect(saran.batches[1].quantity).toBe(5);
+  });
+});
+
+/* ---------------------------- Koreksi stok (F08) ---------------------------- */
+
+async function makeAdjustment(
+  actor: SessionUser,
+  productId: string,
+  quantity: number,
+  direction: "INCREASE" | "DECREASE",
+  reason = "Hitung ulang gudang",
+) {
+  const batch = await db.stockBatch.findFirstOrThrow({ where: { productId } });
+  const result = await createTransaction(
+    actor,
+    { type: "ADJUSTMENT", reason, items: [{ productId, batchId: batch.id, quantity, direction }] },
+    `uji-${crypto.randomUUID()}`,
+  );
+  createdTransactions.push(result.transaction.id);
+
+  return result;
+}
+
+describe("koreksi stok (PRD F08)", () => {
+  it("tanpa alasan ditolak", async () => {
+    const product = await makeStocked(30);
+    const batch = await db.stockBatch.findFirstOrThrow({ where: { productId: product.id } });
+
+    await expect(
+      createTransaction(
+        admin,
+        { type: "ADJUSTMENT", reason: "  ", items: [{ productId: product.id, batchId: batch.id, quantity: 1, direction: "DECREASE" }] },
+        `uji-${crypto.randomUUID()}`,
+      ),
+    ).rejects.toBeInstanceOf(ZodError);
+  });
+
+  it("Staff tidak boleh mengajukan koreksi", async () => {
+    const product = await makeStocked(30);
+
+    await expect(makeAdjustment(staff, product.id, 1, "DECREASE")).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("koreksi kurang membooking stok dan memotongnya saat disetujui", async () => {
+    const product = await makeStocked(30);
+    const { transaction } = await makeAdjustment(admin, product.id, 5, "DECREASE");
+
+    const sebelum = await db.stockBatch.findFirstOrThrow({ where: { productId: product.id } });
+    expect(sebelum.quantity.toNumber()).toBe(30);
+    expect(sebelum.reservedQuantity.toNumber()).toBe(5);
+
+    await approveTransaction(owner, transaction.id);
+
+    const sesudah = await db.stockBatch.findFirstOrThrow({ where: { productId: product.id } });
+    expect(sesudah.quantity.toNumber()).toBe(25);
+    expect(sesudah.reservedQuantity.toNumber()).toBe(0);
+  });
+
+  it("koreksi tambah menambah stok saat disetujui", async () => {
+    const product = await makeStocked(30);
+    const { transaction } = await makeAdjustment(admin, product.id, 5, "INCREASE");
+
+    await approveTransaction(owner, transaction.id);
+
+    const batch = await db.stockBatch.findFirstOrThrow({ where: { productId: product.id } });
+    expect(batch.quantity.toNumber()).toBe(35);
+    expect(batch.reservedQuantity.toNumber()).toBe(0);
+  });
+
+  it("koreksi kurang melebihi stok ditolak", async () => {
+    const product = await makeStocked(30);
+
+    await expect(makeAdjustment(admin, product.id, 40, "DECREASE")).rejects.toMatchObject({
+      status: 409,
+      code: "INSUFFICIENT_STOCK",
+    });
+  });
+
+  it("koreksi oleh Admin hanya boleh disetujui Owner", async () => {
+    const product = await makeStocked(30);
+    const { transaction } = await makeAdjustment(admin, product.id, 5, "DECREASE");
+
+    await expect(approveTransaction(admin, transaction.id)).rejects.toMatchObject({ status: 403 });
+
+    const approved = await approveTransaction(owner, transaction.id);
+    expect(approved.status).toBe("APPROVED");
+  });
+});
+
+describe("pembatalan otomatis setelah 7 hari (PRD bagian 5)", () => {
+  it("membatalkan pengajuan lama dan melepas bookingnya", async () => {
+    const product = await makeStocked(30);
+    const { transaction } = await makeOut(staff, product.id, 5);
+
+    await db.transaction.update({
+      where: { id: transaction.id },
+      data: { createdAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) },
+    });
+
+    await expirePendingTransactions();
+
+    const sesudah = await db.transaction.findUniqueOrThrow({ where: { id: transaction.id } });
+    expect(sesudah.status).toBe("CANCELLED");
+
+    const batch = await db.stockBatch.findFirstOrThrow({ where: { productId: product.id } });
+    expect(batch.quantity.toNumber()).toBe(30);
+    expect(batch.reservedQuantity.toNumber()).toBe(0);
+  });
+
+  it("tidak membatalkan pengajuan yang masih baru", async () => {
+    const product = await makeStocked(30);
+    const { transaction } = await makeOut(staff, product.id, 5);
+
+    await expirePendingTransactions();
+
+    const sesudah = await db.transaction.findUniqueOrThrow({ where: { id: transaction.id } });
+    expect(sesudah.status).toBe("PENDING");
   });
 });

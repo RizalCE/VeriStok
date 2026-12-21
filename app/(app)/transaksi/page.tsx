@@ -9,6 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiFetch } from "@/lib/api-client";
 import { adaHuruf, parseAngka } from "@/lib/angka";
+import { JENIS_TRANSAKSI } from "@/lib/jenis-transaksi";
+import FormKeluar from "./form-keluar";
+import FormKoreksi from "./form-koreksi";
 
 type Product = {
   id: string;
@@ -214,7 +217,7 @@ export default function TransaksiPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold text-teal-dark">Transaksi</h1>
         <p className="text-muted-foreground">
-          Pengajuan barang masuk menunggu persetujuan. Stok baru berubah setelah pengajuan disetujui.
+          Pengajuan barang masuk, barang keluar, dan koreksi stok. Stok baru berubah setelah pengajuan disetujui.
         </p>
       </div>
 
@@ -327,6 +330,12 @@ export default function TransaksiPage() {
           </div>
         </form>
       </section>
+
+      <FormKeluar products={products} onSelesai={() => void load()} />
+
+      {role === "OWNER" || role === "ADMIN" ? (
+        <FormKoreksi products={products} onSelesai={() => void load()} />
+      ) : null}
 
       {role === "OWNER" ? (
         <section className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
@@ -450,7 +459,7 @@ export default function TransaksiPage() {
                 transactions.map((transaction) => (
                   <TableRow key={transaction.id}>
                     <TableCell>{formatDate(transaction.createdAt)}</TableCell>
-                    <TableCell>{transaction.type === "IN" ? "Barang masuk" : "Stok awal"}</TableCell>
+                    <TableCell>{JENIS_TRANSAKSI[transaction.type] ?? transaction.type}</TableCell>
                     <TableCell>{transaction.createdBy.name}</TableCell>
                     <TableCell>{transaction.supplier?.name ?? "-"}</TableCell>
                     <TableCell>
