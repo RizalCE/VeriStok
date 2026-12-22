@@ -1,0 +1,246 @@
+/**
+ * Data dashboard (PRD F09) sesuai desain FigCraft (design/VeriStok.fig).
+ *
+ * Semua aturan di sini murni database, jadi bisa diuji tanpa Supabase.
+ * Staff hanya melihat pengajuan miliknya sendiri.
+ */
+import { db } from "@/lib/db";
+import { todayWib } from "@/lib/stock";
+import type { SessionUser } from "@/lib/auth";
+
+const DAY = 24 * 60 * 60 * 1000;
+
+export type StokMenipisItem = {
+  productId: string;
+  name: string;
+  sku: string;
+  availableStock: number;
+  minStock: number;
+  unit: string;
+  level: "MENIPIS" | "KRITIS";
+};
+
+export type HampirKedaluwarsaItem = {
+  batchId: string;
+  productName: string;
+  batchCode: string;
+  expiryDate: string;
+  daysLeft: number;
+  quantity: number;
+  unit: string;
+  expired: boolean;
+};
+
+export type PengajuanItem = {
+  id: string;
+  code: string;
+  type: string;
+  requesterName: string;
+  createdAt: string;
+  itemCount: number;
+  totalQuantity: number;
+  summary: string;
+};
+
+export type DashboardData = {
+  kpi: { stokMenipis: number; hampirKedaluwarsa: number; menunggu: number };
+  stokMenipis: StokMenipisItem[];
+  hampirKedaluwarsa: HampirKedaluwarsaItem[];
+  menunggu: PengajuanItem[];
+  kesehatan: { total: number; aman: number; menipis: number; kritis: number };
+  pergerakan: { date: string; masuk: number; keluar: number }[];
+};
+
+/** Kode transaksi ringkas untuk ditampilkan di antrean. */
+function kodeTransaksi(id: string): string {
+  return `TRX-${id.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+}
+
+/** Tanggal "YYYY-MM-DD" di zona WIB. */
+function tanggalWib(date: Date): string {
+  const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 10);
+}
+
+function labelTanggal(tanggal: string): string {
+  return new Date(`${tanggal}T00:00:00Z`).toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
+export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
+  const today = todayWib();
+
+  const products = await db.product.findMany({
+    where: { isArchived: false },
+    select: {
+      id: true,
+      sku: true,
+      name: true,
+      minStock: true,
+      expiryWarningDays: true,
+      unit: { select: { name: true } },
+      batches: {
+        select: {
+          id: true,
+          batchCode: true,
+          expiryDate: true,
+          quantity: true,
+          reservedQuantity: true,
+        },
+      },
+    },
+  });
+
+  const stokMenipis: StokMenipisItem[] = [];
+  const hampirKedaluwarsa: HampirKedaluwarsaItem[] = [];
+  let aman = 0;
+  let menipis = 0;
+  let kritis = 0;
+
+  for (const product of products) {
+    let tersedia = 0;
+    for (const batch of product.batches) {
+      tersedia += batch.quantity.toNumber() - batch.reservedQuantity.toNumber();
+    }
+    const minimum = product.minStock.toNumber();
+
+    if (tersedia <= 0) {
+      kritis += 1;
+      stokMenipis.push({
+        productId: product.id,
+        name: product.name,
+        sku: product.sku,
+        availableStock: tersedia,
+        minStock: minimum,
+        unit: product.unit.name,
+        level: "KRITIS",
+      });
+    } else if (tersedia <= minimum) {
+      menipis += 1;
+      stokMenipis.push({
+        productId: product.id,
+        name: product.name,
+        sku: product.sku,
+        availableStock: tersedia,
+        minStock: minimum,
+        unit: product.unit.name,
+        level: "MENIPIS",
+      });
+    } else {
+      aman += 1;
+    }
+
+    for (const batch of product.batches) {
+      if (!batch.expiryDate) continue;
+      const daysLeft = Math.round((batch.expiryDate.getTime() - today.getTime()) / DAY);
+      const expired = daysLeft < 0;
+      if (!expired && daysLeft > product.expiryWarningDays) continue;
+
+      hampirKedaluwarsa.push({
+        batchId: batch.id,
+        productName: product.name,
+        batchCode: batch.batchCode,
+        expiryDate: tanggalWib(batch.expiryDate),
+        daysLeft,
+        quantity: batch.quantity.toNumber() - batch.reservedQuantity.toNumber(),
+        unit: product.unit.name,
+        expired,
+      });
+    }
+  }
+
+  stokMenipis.sort((a, b) => a.availableStock - b.availableStock);
+  hampirKedaluwarsa.sort((a, b) => a.daysLeft - b.daysLeft);
+
+  const pending = await db.transaction.findMany({
+    where: {
+      status: "PENDING",
+      ...(actor.role === "STAFF" ? { createdById: actor.id } : {}),
+    },
+    orderBy: { createdAt: "asc" },
+    take: 20,
+    select: {
+      id: true,
+      type: true,
+      createdAt: true,
+      createdBy: { select: { name: true } },
+      items: {
+        select: {
+          quantity: true,
+          product: { select: { name: true, unit: { select: { name: true } } } },
+        },
+      },
+    },
+  });
+
+  const menunggu: PengajuanItem[] = pending.map((transaction) => {
+    const totalQuantity = transaction.items.reduce((sum, item) => sum + item.quantity.toNumber(), 0);
+    const unit = transaction.items[0]?.product.unit.name ?? "";
+    const nama = transaction.items[0]?.product.name ?? "";
+    const tambahan = transaction.items.length > 1 ? ` +${transaction.items.length - 1} item` : "";
+
+    return {
+      id: transaction.id,
+      code: kodeTransaksi(transaction.id),
+      type: transaction.type,
+      requesterName: transaction.createdBy.name,
+      createdAt: transaction.createdAt.toISOString(),
+      itemCount: transaction.items.length,
+      totalQuantity,
+      summary: `${nama}${tambahan} (${totalQuantity} ${unit})`,
+    };
+  });
+
+  // Pergerakan stok 7 hari terakhir, dihitung dari transaksi yang sudah disetujui.
+  const mulai = new Date(today.getTime() - 6 * DAY);
+  const movements = await db.transaction.findMany({
+    where: { status: "APPROVED", decidedAt: { gte: mulai } },
+    select: {
+      type: true,
+      decidedAt: true,
+      items: { select: { quantity: true, direction: true } },
+    },
+  });
+
+  const hari = new Map<string, { masuk: number; keluar: number }>();
+  for (let index = 0; index < 7; index += 1) {
+    hari.set(tanggalWib(new Date(mulai.getTime() + index * DAY)), { masuk: 0, keluar: 0 });
+  }
+
+  for (const movement of movements) {
+    const waktu = movement.decidedAt ?? null;
+    if (!waktu) continue;
+    const key = tanggalWib(waktu);
+    const target = hari.get(key);
+    if (!target) continue;
+
+    for (const item of movement.items) {
+      const jumlah = item.quantity.toNumber();
+      if (movement.type === "IN" || movement.type === "OPENING") target.masuk += jumlah;
+      else if (movement.type === "OUT") target.keluar += jumlah;
+      else if (item.direction === "DECREASE") target.keluar += jumlah;
+    }
+  }
+
+  const pergerakan = [...hari.entries()].map(([date, nilai]) => ({
+    date: labelTanggal(date),
+    masuk: nilai.masuk,
+    keluar: nilai.keluar,
+  }));
+
+  return {
+    kpi: {
+      stokMenipis: stokMenipis.length,
+      hampirKedaluwarsa: hampirKedaluwarsa.length,
+      menunggu: menunggu.length,
+    },
+    stokMenipis,
+    hampirKedaluwarsa,
+    menunggu,
+    kesehatan: { total: products.length, aman, menipis, kritis },
+    pergerakan,
+  };
+}

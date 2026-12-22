@@ -5,18 +5,51 @@
    Nilai warna tidak diubah dari PRD; shadcn/ui memakai nama token standarnya
    (background, primary, border, ...) yang di sini diisi warna PRD. */
 :root {
-  --teal-dark: #0f2c33;
-  --primary: #21616a;
-  --accent: #2e9ca0;
-  --highlight: #efa00f;
-  --plum: #533946;
-  --sand: #e6d1b4;
-  --cream: #fbf7f1;
+  /* Palet FigCraft (design/VeriStok.fig): teal, turquoise, amber, plum, cream, gray, green, red */
+  --teal-50: #eff8f9;
+  --teal-100: #d0e1e4;
+  --teal-200: #b2cbcf;
+  --teal-500: #5d8a91;
+  --teal-600: #40757d;
+  --teal-700: #21616a;
+  --teal-800: #1a4a50;
+  --teal-900: #0f2c33;
+  --turquoise-500: #2e9ca0;
+  --amber-50: #fff4e7;
+  --amber-100: #fedfb8;
+  --amber-400: #efa00f;
+  --plum-50: #f9f4f6;
+  --plum-200: #c8bac0;
+  --plum-700: #533946;
+  --cream-50: #fbf7f1;
+  --cream-100: #e8dfd1;
+  --cream-200: #e6d1b4;
+  --gray-50: #f4f6f7;
+  --gray-100: #d8dedf;
+  --gray-500: #728184;
+  --gray-600: #5a6b6f;
+  --green-50: #eff9f1;
+  --green-200: #aeceb7;
+  --green-600: #2f7a4d;
+  --green-700: #24633d;
+  --red-50: #fff3f1;
+  --red-200: #f0b4aa;
+  --red-600: #b23a2e;
+  --red-700: #912d23;
+
+  /* alias semantik (dipakai shadcn/ui dan kelas utilitas yang sudah ada) */
+  --teal-dark: var(--teal-900);
+  --primary: var(--teal-700);
+  --accent: var(--turquoise-500);
+  --highlight: var(--amber-400);
+  --plum: var(--plum-700);
+  --sand: var(--cream-200);
+  --cream: var(--cream-50);
   --surface: #ffffff;
-  --border: #e8dfd1;
-  --muted-ink: #5a6b6f;
-  --success: #2f7a4d;
-  --danger: #b23a2e;
+  --border: var(--cream-100);
+  --muted-ink: var(--gray-600);
+  --success: var(--green-600);
+  --danger: var(--red-600);
   --amber-dark: #8a5700;
 
   /* token shadcn/ui */
@@ -80,6 +113,38 @@
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-amber-dark: var(--amber-dark);
+
+  /* palet FigCraft (design/VeriStok.fig) */
+  --color-teal-50: var(--teal-50);
+  --color-teal-100: var(--teal-100);
+  --color-teal-200: var(--teal-200);
+  --color-teal-500: var(--teal-500);
+  --color-teal-600: var(--teal-600);
+  --color-teal-700: var(--teal-700);
+  --color-teal-800: var(--teal-800);
+  --color-teal-900: var(--teal-900);
+  --color-turquoise-500: var(--turquoise-500);
+  --color-amber-50: var(--amber-50);
+  --color-amber-100: var(--amber-100);
+  --color-amber-400: var(--amber-400);
+  --color-plum-50: var(--plum-50);
+  --color-plum-200: var(--plum-200);
+  --color-plum-700: var(--plum-700);
+  --color-cream-50: var(--cream-50);
+  --color-cream-100: var(--cream-100);
+  --color-cream-200: var(--cream-200);
+  --color-gray-50: var(--gray-50);
+  --color-gray-100: var(--gray-100);
+  --color-gray-500: var(--gray-500);
+  --color-gray-600: var(--gray-600);
+  --color-green-50: var(--green-50);
+  --color-green-200: var(--green-200);
+  --color-green-600: var(--green-600);
+  --color-green-700: var(--green-700);
+  --color-red-50: var(--red-50);
+  --color-red-200: var(--red-200);
+  --color-red-600: var(--red-600);
+  --color-red-700: var(--red-700);
 
   --font-sans: var(--font-plus-jakarta-sans), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
