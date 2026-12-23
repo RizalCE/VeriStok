@@ -16,6 +16,7 @@ import type { Role } from "@/lib/generated/prisma/enums";
  */
 
 import { isExpired } from "@/lib/stock";
+import { kodeTransaksi } from "@/lib/jenis-transaksi";
 
 const dateStringSchema = z
   .string()
@@ -118,8 +119,23 @@ export const transactionListSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   type: z.enum(["OPENING", "IN", "OUT", "ADJUSTMENT"]).optional(),
+  types: z.string().optional(),
   status: z.enum(["PENDING", "APPROVED", "REJECTED", "CANCELLED"]).optional(),
+  search: z.string().trim().max(120).optional(),
 });
+
+const TYPES_VALID = ["OPENING", "IN", "OUT", "ADJUSTMENT"] as const;
+export type TransactionTypeFilter = (typeof TYPES_VALID)[number];
+
+/** Daftar jenis dari parameter `types` (mis. "IN,OUT"); param tak sah diabaikan. */
+export function parseTransactionTypes(raw: string | undefined): TransactionTypeFilter[] | undefined {
+  if (raw === undefined) return undefined;
+  const values = raw
+    .split(",")
+    .map((value) => value.trim().toUpperCase())
+    .filter((value): value is TransactionTypeFilter => (TYPES_VALID as readonly string[]).includes(value));
+  return values;
+}
 
 /** Bentuk item setelah parsing Zod: tanggal jadi Date|null, harga boleh null. */
 type ParsedItem = {
@@ -900,7 +916,11 @@ export async function approveTransaction(actor: SessionUser, id: string) {
           entity: "transaction",
           entityId: id,
           before: { status: "PENDING" } as Prisma.InputJsonValue,
-          after: { status: "APPROVED" } as Prisma.InputJsonValue,
+          // Persetujuan atas pengajuan sendiri (hanya Owner) ditandai di audit log (PRD bagian 5).
+          after: {
+            status: "APPROVED",
+            selfApproved: actor.id === current.createdById,
+          } as Prisma.InputJsonValue,
         },
       });
 
@@ -1088,12 +1108,32 @@ export async function listTransactions(
   params: z.infer<typeof transactionListSchema>,
 ) {
   const where: Prisma.TransactionWhereInput = {};
-  if (params.type) where.type = params.type;
-  if (params.status) where.status = params.status;
+  // Ringkasan memakai cakupan peran saja, bukan filter tampilan.
+  const scope: Prisma.TransactionWhereInput = {};
   // Staff hanya melihat miliknya sendiri.
-  if (actor.role === "STAFF") where.createdById = actor.id;
+  if (actor.role === "STAFF") {
+    scope.createdById = actor.id;
+    where.createdById = actor.id;
+  }
 
-  const [total, transactions] = await Promise.all([
+  if (params.type) where.type = params.type;
+
+  const types = parseTransactionTypes(params.types);
+  if (types && types.length > 0) where.type = { in: types };
+  if (params.status) where.status = params.status;
+
+  if (params.search) {
+    const teks = params.search.trim();
+    // Kode TRX hanya memuat awalan id, jadi pencarian kode hanya jalan bila id penuh ditulis.
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(teks);
+    where.OR = [
+      { items: { some: { product: { name: { contains: teks, mode: "insensitive" } } } } },
+      { items: { some: { product: { sku: { contains: teks, mode: "insensitive" } } } } },
+      ...(isUuid ? [{ id: { equals: teks } }] : []),
+    ];
+  }
+
+  const [total, transactions, bulanIni, pending, booking, pendingTerlama] = await Promise.all([
     db.transaction.count({ where }),
     db.transaction.findMany({
       where,
@@ -1102,12 +1142,82 @@ export async function listTransactions(
       take: params.pageSize,
       include: transactionInclude,
     }),
+    db.transaction.groupBy({
+      by: ["type", "status"],
+      where: { ...scope, createdAt: { gte: awalBulanWib() } },
+      _count: { _all: true },
+    }),
+    db.transaction.groupBy({
+      by: ["type"],
+      where: { ...scope, status: "PENDING" },
+      _count: { _all: true },
+    }),
+    db.stockBatch.aggregate({ _sum: { reservedQuantity: true } }),
+    db.transaction.findFirst({
+      where: { ...scope, status: "PENDING" },
+      orderBy: { createdAt: "asc" },
+      include: transactionInclude,
+    }),
   ]);
+
+  const hitungBulan = (type: string, status: string) =>
+    bulanIni.find((row) => row.type === type && row.status === status)?._count._all ?? 0;
+  const hitungPending = (type: string) =>
+    pending.find((row) => row.type === type)?._count._all ?? 0;
+
+  const totalMasuk = hitungBulan("IN", "APPROVED");
+  const totalKeluar = hitungBulan("OUT", "APPROVED");
+  const totalKoreksi = hitungBulan("ADJUSTMENT", "APPROVED") + hitungBulan("OPENING", "APPROVED");
+  const totalBulanIni = bulanIni.reduce((sum, row) => sum + row._count._all, 0);
+  const disetujui = bulanIni
+    .filter((row) => row.status === "APPROVED")
+    .reduce((sum, row) => sum + row._count._all, 0);
 
   return {
     data: transactions.map(serializeTransaction),
     meta: { page: params.page, pageSize: params.pageSize, total },
+    summary: {
+      totalBulanIni,
+      masuk: totalMasuk,
+      keluar: totalKeluar,
+      koreksi: totalKoreksi,
+      disetujui,
+      persenDisetujui: totalBulanIni === 0 ? 0 : Math.round((disetujui / totalBulanIni) * 100),
+      menunggu: pending.reduce((sum, row) => sum + row._count._all, 0),
+      menungguMasuk: hitungPending("IN"),
+      menungguKeluar: hitungPending("OUT"),
+      menungguKoreksi: hitungPending("ADJUSTMENT") + hitungPending("OPENING"),
+      ditolakBatal:
+        hitungBulan("IN", "REJECTED") + hitungBulan("IN", "CANCELLED") +
+        hitungBulan("OUT", "REJECTED") + hitungBulan("OUT", "CANCELLED") +
+        hitungBulan("ADJUSTMENT", "REJECTED") + hitungBulan("ADJUSTMENT", "CANCELLED") +
+        hitungBulan("OPENING", "REJECTED") + hitungBulan("OPENING", "CANCELLED"),
+      stokDibooking: booking._sum.reservedQuantity?.toNumber() ?? 0,
+      pendingTerlama: pendingTerlama
+        ? {
+            id: pendingTerlama.id,
+            code: kodeTransaksi(pendingTerlama.id),
+            type: pendingTerlama.type,
+            requesterName: pendingTerlama.createdBy.name,
+            createdAt: pendingTerlama.createdAt,
+            item: pendingTerlama.items[0]
+              ? {
+                  name: pendingTerlama.items[0].product.name,
+                  quantity: pendingTerlama.items[0].quantity.toNumber(),
+                  unit: pendingTerlama.items[0].product.unit.name,
+                }
+              : null,
+          }
+        : null,
+    },
   };
+}
+
+/** Awal bulan berjalan dalam zona WIB (sebagai midnight UTC). */
+function awalBulanWib(): Date {
+  const now = new Date();
+  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), 1));
 }
 
 export async function getTransaction(actor: SessionUser, id: string) {

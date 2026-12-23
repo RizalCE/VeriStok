@@ -7,6 +7,7 @@ import {
   listProducts,
   paginationSchema,
   productCreateSchema,
+  type ProductLevel,
 } from "@/lib/master";
 
 export async function GET(request: Request) {
@@ -20,8 +21,15 @@ export async function GET(request: Request) {
     });
     const search = url.searchParams.get("search")?.trim() || undefined;
     const categoryId = url.searchParams.get("categoryId")?.trim() || undefined;
+    const statusParam = url.searchParams.get("status");
+    const status =
+      statusParam === null
+        ? undefined
+        : (statusParam.split(",").filter((value): value is ProductLevel =>
+            ["AMAN", "MENIPIS", "KRITIS", "ARSIP"].includes(value),
+          ) as ProductLevel[]);
 
-    const result = await listProducts({ page, pageSize, search, categoryId });
+    const result = await listProducts({ page, pageSize, search, categoryId, status });
 
     return NextResponse.json(result);
   } catch (error) {

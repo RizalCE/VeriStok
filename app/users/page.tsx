@@ -129,10 +129,9 @@ export default function UsersPage() {
   }
 
   return (
-    <main className="flex flex-1 flex-col gap-4 p-4">
+    <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold text-teal-dark">Kelola user</h1>
           <p className="text-muted-foreground">Buat akun, ubah role, nonaktifkan, dan reset password.</p>
         </div>
         <Button onClick={() => setCreateOpen(true)}>Buat user</Button>
@@ -278,7 +277,7 @@ export default function UsersPage() {
               {temporaryPassword ? ` (${temporaryPassword.email})` : ""}.
             </DialogDescription>
           </DialogHeader>
-          <code className="rounded-md border border-border bg-cream px-3 py-2 text-sm">
+          <code className="rounded-md border border-border bg-background px-3 py-2 text-sm">
             {temporaryPassword?.password}
           </code>
           <DialogFooter>
@@ -286,6 +285,6 @@ export default function UsersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </main>
+    </div>
   );
 }

@@ -22,7 +22,8 @@ export type AuditLogFilter = {
 
 export async function listAuditLogs(filter: AuditLogFilter) {
   const where = {
-    ...(filter.action ? { action: filter.action } : {}),
+    // Aksi diketik bebas di UI, jadi cocok sebagian (case-insensitive), bukan persis.
+    ...(filter.action ? { action: { contains: filter.action, mode: "insensitive" as const } } : {}),
     ...(filter.entity ? { entity: filter.entity } : {}),
     ...(filter.userId ? { userId: filter.userId } : {}),
   };

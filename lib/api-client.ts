@@ -13,6 +13,13 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
     headers: { "Content-Type": "application/json", ...(options.headers ?? {}) },
   });
 
+  if (response.status === 401) {
+    // Sesi berakhir: arahkan pengguna ke halaman login dengan penanda.
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      window.location.replace("/login?sesi=berakhir");
+    }
+  }
+
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: ApiErrorPayload } | null;
     const error = new Error(body?.error?.message ?? "Terjadi kesalahan.") as ApiClientError;
