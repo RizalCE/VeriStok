@@ -1,8 +1,13 @@
 import { requirePageUser } from "@/lib/page-guard";
+import { tanggalIndonesia } from "@/lib/tanggal";
 import AppShell from "@/components/app-shell";
 
 export default async function AuthedLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePageUser();
 
-  return <AppShell user={{ name: user.name, role: user.role }}>{children}</AppShell>;
+  return (
+    <AppShell user={{ name: user.name, role: user.role }} tanggal={tanggalIndonesia()}>
+      {children}
+    </AppShell>
+  );
 }

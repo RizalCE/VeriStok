@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className={`${plusJakartaSans.variable} ${jetBrainsMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-cream text-teal-dark">{children}</body>
+      <body className="min-h-full flex flex-col bg-background text-on-surface">{children}</body>
     </html>
   );
 }

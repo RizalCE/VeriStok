@@ -5,6 +5,7 @@
  * Staff hanya melihat pengajuan miliknya sendiri.
  */
 import { db } from "@/lib/db";
+import { kodeTransaksi } from "@/lib/jenis-transaksi";
 import { todayWib } from "@/lib/stock";
 import type { SessionUser } from "@/lib/auth";
 
@@ -51,10 +52,6 @@ export type DashboardData = {
   pergerakan: { date: string; masuk: number; keluar: number }[];
 };
 
-/** Kode transaksi ringkas untuk ditampilkan di antrean. */
-function kodeTransaksi(id: string): string {
-  return `TRX-${id.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
-}
 
 /** Tanggal "YYYY-MM-DD" di zona WIB. */
 function tanggalWib(date: Date): string {

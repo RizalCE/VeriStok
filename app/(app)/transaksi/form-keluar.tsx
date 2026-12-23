@@ -13,6 +13,7 @@ type Product = {
   id: string;
   name: string;
   isArchived: boolean;
+  availableStock: number;
   unit: { name: string };
 };
 
@@ -31,6 +32,13 @@ type SuggestionResult = {
   batches: Suggestion[];
 };
 
+const FORMAT_TANGGAL = new Intl.DateTimeFormat("id-ID", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+
 /** Form pengajuan barang keluar (PRD F07): server memilih batch FEFO, klien hanya menyebut barang dan jumlah. */
 export default function FormKeluar({
   products,
@@ -46,6 +54,8 @@ export default function FormKeluar({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+
+  const produk = products.find((item) => item.id === productId);
 
   function parseQuantity(): number {
     if (adaHuruf(quantity)) throw new Error("Jumlah harus berupa angka, contoh 2 atau 2,5.");
@@ -92,94 +102,113 @@ export default function FormKeluar({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
-      <h2 className="text-lg font-semibold text-teal-dark">Ajukan barang keluar</h2>
-      <p className="text-xs text-muted-foreground">
-        Stok dipakai dari batch yang paling cepat kedaluwarsa (FEFO). Stok baru turun setelah pengajuan disetujui.
-      </p>
+    <div className="flex flex-col gap-5 p-6">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="out-reason">Alasan Pengeluaran *</Label>
+        <Select value={reason} onValueChange={setReason}>
+          <SelectTrigger id="out-reason" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(OUT_REASON_LABEL).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface-muted p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-label text-label-md text-on-surface">Item #1</span>
+          <span className="rounded bg-primary-soft px-2 py-0.5 font-label text-label-sm text-primary">Saran FEFO Aktif</span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <div className="flex flex-col gap-1.5 sm:col-span-8">
+            <Label htmlFor="out-product">Pilih Barang</Label>
+            <Select
+              value={productId}
+              onValueChange={(value) => {
+                setProductId(value);
+                setSuggestion(null);
+              }}
+            >
+              <SelectTrigger id="out-product" className="w-full">
+                <SelectValue placeholder="Pilih barang" />
+              </SelectTrigger>
+              <SelectContent>
+                {products
+                  .filter((product) => !product.isArchived)
+                  .map((product) => (
+                    <SelectItem key={product.id} value={product.id}>
+                      {product.name} (Tersedia: {product.availableStock} {product.unit.name})
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5 sm:col-span-4">
+            <Label htmlFor="out-quantity">Jumlah ({produk?.unit.name ?? "satuan"})</Label>
+            <Input
+              id="out-quantity"
+              type="text"
+              inputMode="decimal"
+              placeholder="2 atau 2,5"
+              className="font-mono tabular-nums"
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+          </div>
+        </div>
+
+        {suggestion ? (
+          <div className="flex flex-col gap-2.5 rounded border border-border bg-surface p-3.5">
+            <div className="flex items-center justify-between font-label text-label-sm text-secondary-text">
+              <span>Alokasi Batch Otomatis (FEFO)</span>
+              <span className="font-mono tabular-nums text-primary">
+                Total: {suggestion.batches.reduce((sum, batch) => sum + batch.quantity, 0)}{" "}
+                {produk?.unit.name ?? "unit"}
+              </span>
+            </div>
+            {suggestion.batches.length === 0 ? (
+              <p className="font-body text-body-sm text-secondary-text">
+                Tidak ada batch yang bisa dipakai untuk alasan ini.
+              </p>
+            ) : (
+              suggestion.batches.map((batch) => (
+                <div key={batch.batchId} className="flex items-center justify-between gap-2 border-t border-border py-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-mono-sm font-semibold tabular-nums text-primary">
+                      {batch.batchCode}
+                    </span>
+                    <span className="text-secondary-text">
+                      Exp: {batch.expiryDate ? FORMAT_TANGGAL.format(new Date(batch.expiryDate)) : "-"}
+                    </span>
+                  </div>
+                  <span className="font-mono text-mono-sm font-semibold tabular-nums text-on-surface">
+                    {batch.quantity} {produk?.unit.name ?? "unit"}{" "}
+                    <span className="font-normal text-secondary-text">(sisa {batch.availableQuantity})</span>
+                  </span>
+                </div>
+              ))
+            )}
+            <p className="border-t border-border pt-2 font-body text-label-sm text-secondary-text">
+              Stok tersedia {suggestion.totalAvailable} {produk?.unit.name ?? "unit"} ·{" "}
+              {suggestion.sufficient ? "cukup" : "tidak cukup untuk jumlah yang diminta"}
+            </p>
+          </div>
+        ) : null}
+      </div>
 
       {error ? (
-        <p role="alert" className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-danger">
+        <p role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-on-danger-soft">
           {error}
         </p>
       ) : null}
 
-      <div className="grid gap-2 sm:grid-cols-3">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="out-reason">Alasan</Label>
-          <Select value={reason} onValueChange={setReason}>
-            <SelectTrigger id="out-reason">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(OUT_REASON_LABEL).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="out-product">Barang</Label>
-          <Select
-            value={productId}
-            onValueChange={(value) => {
-              setProductId(value);
-              setSuggestion(null);
-            }}
-          >
-            <SelectTrigger id="out-product">
-              <SelectValue placeholder="Pilih barang" />
-            </SelectTrigger>
-            <SelectContent>
-              {products
-                .filter((product) => !product.isArchived)
-                .map((product) => (
-                  <SelectItem key={product.id} value={product.id}>
-                    {product.name} ({product.unit.name})
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="out-quantity">Jumlah</Label>
-          <Input
-            id="out-quantity"
-            type="text"
-            inputMode="decimal"
-            placeholder="2 atau 2,5"
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-          />
-        </div>
-      </div>
-
-      {suggestion ? (
-        <div className="rounded-md border border-border bg-cream/40 p-3 text-sm">
-          <p className="font-medium text-teal-dark">
-            Stok tersedia {suggestion.totalAvailable} ·{" "}
-            {suggestion.sufficient ? "cukup" : "tidak cukup untuk jumlah yang diminta"}
-          </p>
-          {suggestion.batches.length === 0 ? (
-            <p className="text-muted-foreground">Tidak ada batch yang bisa dipakai untuk alasan ini.</p>
-          ) : (
-            <ul className="mt-1 flex flex-col gap-1 text-muted-foreground">
-              {suggestion.batches.map((batch) => (
-                <li key={batch.batchId}>
-                  <span className="font-mono">{batch.batchCode}</span> · ambil {batch.quantity} (tersedia{" "}
-                  {batch.availableQuantity}){batch.expiryDate ? ` · kedaluwarsa ${batch.expiryDate}` : ""}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2.5">
         <Button type="button" variant="outline" onClick={() => void lihatSaran()}>
           Lihat saran batch
         </Button>
@@ -187,6 +216,6 @@ export default function FormKeluar({
           {saving ? "Mengirim..." : "Ajukan barang keluar"}
         </Button>
       </div>
-    </section>
+    </div>
   );
 }

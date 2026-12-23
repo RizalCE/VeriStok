@@ -12,7 +12,9 @@ export async function GET(request: Request) {
       page: url.searchParams.get("page") ?? undefined,
       pageSize: url.searchParams.get("pageSize") ?? undefined,
       type: url.searchParams.get("type") ?? undefined,
+      types: url.searchParams.get("types") ?? undefined,
       status: url.searchParams.get("status") ?? undefined,
+      search: url.searchParams.get("search") ?? undefined,
     });
 
     const result = await listTransactions(actor, params);

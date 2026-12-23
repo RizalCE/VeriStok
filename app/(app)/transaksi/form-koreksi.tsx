@@ -95,14 +95,9 @@ export default function FormKoreksi({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
-      <h2 className="text-lg font-semibold text-teal-dark">Ajukan koreksi stok</h2>
-      <p className="text-xs text-muted-foreground">
-        Koreksi mengurangi atau menambah satu batch. Alasan wajib diisi. Stok berubah setelah pengajuan disetujui.
-      </p>
-
+    <div className="flex flex-col gap-5 p-6">
       {error ? (
-        <p role="alert" className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-danger">
+        <p role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-on-danger-soft">
           {error}
         </p>
       ) : null}
@@ -186,11 +181,11 @@ export default function FormKoreksi({
         />
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2.5">
         <Button type="button" disabled={saving} onClick={() => void submit()}>
           {saving ? "Mengirim..." : "Ajukan koreksi"}
         </Button>
       </div>
-    </section>
+    </div>
   );
 }

@@ -108,42 +108,123 @@ async function assertCategoryAndUnit(categoryId: string, unitId: string) {
 
 /* ------------------------------ Produk ------------------------------ */
 
+/** Tingkat stok untuk filter dan penanda baris tabel. */
+export type ProductLevel = "AMAN" | "MENIPIS" | "KRITIS" | "ARSIP";
+
+/** Status yang tampil secara bawaan (barang diarsipkan disembunyikan sampai dicentang). */
+export const PRODUCT_STATUS_DEFAULT: ProductLevel[] = ["KRITIS", "MENIPIS", "AMAN"];
+
 export async function listProducts(params: {
   page: number;
   pageSize: number;
   search?: string;
   categoryId?: string;
+  status?: ProductLevel[];
 }) {
-  const where: Prisma.ProductWhereInput = {};
+  const status = params.status ?? PRODUCT_STATUS_DEFAULT;
+  const search = params.search?.trim().toLowerCase();
+  const today = todayWib();
 
-  if (params.search) {
-    where.OR = [
-      { name: { contains: params.search, mode: "insensitive" } },
-      { sku: { contains: params.search, mode: "insensitive" } },
-    ];
+  // shortcut: seluruh produk dimuat sekali agar ringkasan inventaris dan filter status
+  // dihitung dari data yang sama; naik ke query terpisah bila jumlah SKU tumbuh besar.
+  const products = await db.product.findMany({
+    orderBy: { name: "asc" },
+    select: {
+      ...productSelect,
+      batches: { select: { quantity: true, reservedQuantity: true, expiryDate: true } },
+    },
+  });
+
+  const items = products.map((product) => {
+    let tersedia = 0;
+    for (const batch of product.batches) {
+      if (batch.expiryDate !== null && batch.expiryDate < today) continue;
+      tersedia += batch.quantity.toNumber() - batch.reservedQuantity.toNumber();
+    }
+
+    const minimum = product.minStock.toNumber();
+    const level: ProductLevel = product.isArchived
+      ? "ARSIP"
+      : tersedia <= 0
+        ? "KRITIS"
+        : tersedia <= minimum
+          ? "MENIPIS"
+          : "AMAN";
+
+    return {
+      id: product.id,
+      sku: product.sku,
+      name: product.name,
+      categoryId: product.categoryId,
+      unitId: product.unitId,
+      minStock: minimum,
+      expiryWarningDays: product.expiryWarningDays,
+      isArchived: product.isArchived,
+      category: product.category,
+      unit: product.unit,
+      availableStock: tersedia,
+      level,
+    };
+  });
+
+  const aktif = items.filter((item) => item.level !== "ARSIP");
+  const perKategori = new Map<string, { id: string; name: string; count: number }>();
+  for (const item of aktif) {
+    const entry = perKategori.get(item.categoryId) ?? {
+      id: item.categoryId,
+      name: item.category.name,
+      count: 0,
+    };
+    entry.count += 1;
+    perKategori.set(item.categoryId, entry);
   }
-  if (params.categoryId) where.categoryId = params.categoryId;
 
-  const [total, products] = await Promise.all([
-    db.product.count({ where }),
-    db.product.findMany({
-      where,
-      orderBy: { name: "asc" },
-      skip: (params.page - 1) * params.pageSize,
-      take: params.pageSize,
-      select: productSelect,
-    }),
-  ]);
+  const terfilter = items.filter((item) => {
+    if (params.categoryId && item.categoryId !== params.categoryId) return false;
+    if (search && !item.name.toLowerCase().includes(search) && !item.sku.toLowerCase().includes(search)) {
+      return false;
+    }
+    return status.includes(item.level);
+  });
 
-  const stocks = await availableStockByProduct(products.map((product) => product.id));
+  const start = (params.page - 1) * params.pageSize;
 
   return {
-    data: products.map((product) => ({
-      ...product,
-      minStock: product.minStock.toNumber(),
-      availableStock: stocks.get(product.id) ?? 0,
-    })),
-    meta: { page: params.page, pageSize: params.pageSize, total },
+    data: terfilter.slice(start, start + params.pageSize),
+    meta: { page: params.page, pageSize: params.pageSize, total: terfilter.length },
+    summary: {
+      total: aktif.length,
+      aman: aktif.filter((item) => item.level === "AMAN").length,
+      menipis: aktif.filter((item) => item.level === "MENIPIS").length,
+      kritis: aktif.filter((item) => item.level === "KRITIS").length,
+      arsip: items.filter((item) => item.level === "ARSIP").length,
+      persenAman:
+        aktif.length === 0
+          ? 0
+          : Math.round((aktif.filter((item) => item.level === "AMAN").length / aktif.length) * 100),
+      totalKategori: perKategori.size,
+      sebaranKategori: [...perKategori.values()].sort(
+        (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+      ),
+      perluRestok: aktif
+        .filter((item) => item.level === "KRITIS" || item.level === "MENIPIS")
+        .sort((a, b) => {
+          const urutan = { KRITIS: 0, MENIPIS: 1 } as const;
+          return (
+            urutan[a.level as "KRITIS" | "MENIPIS"] - urutan[b.level as "KRITIS" | "MENIPIS"] ||
+            a.availableStock - b.availableStock
+          );
+        })
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          sku: item.sku,
+          level: item.level,
+          availableStock: item.availableStock,
+          minStock: item.minStock,
+          unit: item.unit.name,
+        })),
+    },
   };
 }
 
@@ -349,7 +430,12 @@ export async function listPriceHistory(productId: string) {
 export async function listCategories() {
   return db.category.findMany({
     orderBy: { name: "asc" },
-    select: { id: true, name: true, isArchived: true },
+    select: {
+      id: true,
+      name: true,
+      isArchived: true,
+      _count: { select: { products: true } },
+    },
   });
 }
 
@@ -402,7 +488,13 @@ export async function updateCategory(
 export async function listSuppliers() {
   return db.supplier.findMany({
     orderBy: { name: "asc" },
-    select: { id: true, name: true, contact: true, isArchived: true },
+    select: {
+      id: true,
+      name: true,
+      contact: true,
+      isArchived: true,
+      _count: { select: { transactions: true } },
+    },
   });
 }
 
@@ -467,6 +559,6 @@ export async function updateSupplier(
 export async function listUnits() {
   return db.unit.findMany({
     orderBy: { name: "asc" },
-    select: { id: true, code: true, name: true, allowDecimal: true },
+    select: { id: true, code: true, name: true, allowDecimal: true, _count: { select: { products: true } } },
   });
 }

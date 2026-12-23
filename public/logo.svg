@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <g id="veristok-logo">
+    <!-- Top Sage & Right Teal Ribbon -->
+    <polygon id="top-sage-left" points="256,27 183,68 256,110" fill="#7AA987" />
+    <polygon id="inner-dark-tip" points="256,283 206,240 165,292 256,370" fill="#0F2C32" />
+    <polygon id="top-right-teal" points="256,27 256,110 349,163 256,283 256,370 441,131" fill="#499A93" />
+
+    <!-- Amber Top-Left Flap -->
+    <path id="flap-amber-left" d="M 159 81 L 85 121 L 198 188 C 216 200 232 232 256 249 L 256 137 Z" fill="#EDA225" />
+    <polygon id="flap-amber-right" points="256,137 256,249 314,170" fill="#D58218" />
+
+    <!-- Main Box Body -->
+    <polygon id="body-dark-left" points="65,139 65,380 256,485 256,405 133,297 196,213" fill="#0F2C32" />
+    <polygon id="body-teal-right" points="256,405 256,485 446,380 446,163" fill="#4A9B94" />
+  </g>
+</svg>

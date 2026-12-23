@@ -1,87 +1,65 @@
-/** Placeholder saat dashboard sedang dimuat (state "Kondisi Loading" di desain FigCraft). */
-
-function Bar({ className }: { className: string }) {
-  return <div className={`rounded-lg bg-cream-50 ${className}`} />;
-}
-
-function KartuKpiSkeleton() {
-  return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-cream-100 bg-white p-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex flex-col gap-2">
-          <Bar className="h-4 w-24" />
-          <Bar className="h-9 w-16 bg-cream-100" />
-        </div>
-        <Bar className="size-10 rounded-xl" />
-      </div>
-      <Bar className="h-3.5 w-36" />
-    </div>
-  );
+/** Placeholder dashboard selagi data dimuat (state "Sedang memuat"). */
+function Bar({ className }: { className?: string }) {
+  return <div className={`animate-pulse rounded-md bg-surface-muted ${className ?? ""}`} />;
 }
 
 export default function DashboardSkeleton() {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <div className="h-8 w-40 rounded-lg bg-cream-100" />
-        <div className="h-4 w-56 rounded-lg bg-cream-50" />
+    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12" aria-busy="true" aria-label="Memuat dashboard">
+      <div className="flex min-w-0 flex-col gap-6 xl:col-span-8">
+        <section className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-[1.44fr_1fr_1fr]">
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="flex h-full flex-col justify-between gap-4 rounded-lg border border-border bg-surface p-4 lg:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <Bar className="h-4 w-24" />
+                <Bar className="size-12 rounded-md" />
+              </div>
+              <Bar className="h-8 w-16" />
+              <Bar className="h-3 w-full" />
+            </div>
+          ))}
+        </section>
+
+        <section className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-col gap-2">
+              <Bar className="h-5 w-40" />
+              <Bar className="h-3 w-56" />
+            </div>
+            <Bar className="h-6 w-32 rounded-full" />
+          </div>
+          <Bar className="h-[260px] w-full" />
+        </section>
+
+        <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
+          <Bar className="h-5 w-32" />
+          <div className="flex flex-col gap-3">
+            {[0, 1, 2, 3].map((index) => (
+              <Bar key={index} className="h-10 w-full" />
+            ))}
+          </div>
+        </section>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <KartuKpiSkeleton />
-            <KartuKpiSkeleton />
-            <KartuKpiSkeleton />
+      <div className="flex min-w-0 flex-col gap-6 xl:col-span-4">
+        <section className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6">
+          <Bar className="h-5 w-36" />
+          <Bar className="size-32 rounded-full" />
+          <div className="flex flex-col gap-2 border-t border-border pt-2">
+            {[0, 1, 2].map((index) => (
+              <Bar key={index} className="h-4 w-full" />
+            ))}
           </div>
+        </section>
 
-          <div className="flex flex-col gap-5 rounded-2xl border border-cream-100 bg-white p-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex flex-col gap-2">
-                <Bar className="h-5 w-40 bg-cream-100" />
-                <Bar className="h-4 w-56" />
-              </div>
-              <Bar className="h-6 w-20 rounded-full" />
-            </div>
-            <Bar className="h-[208px] w-full rounded-xl" />
+        <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
+          <Bar className="h-5 w-40" />
+          <div className="flex flex-col gap-3">
+            {[0, 1].map((index) => (
+              <Bar key={index} className="h-24 w-full" />
+            ))}
           </div>
-
-          <div className="flex flex-col gap-4 rounded-2xl border border-cream-100 bg-white p-4">
-            <div className="flex items-center justify-between gap-4">
-              <Bar className="h-5 w-32 bg-cream-100" />
-              <Bar className="h-4 w-24" />
-            </div>
-            <div className="flex flex-col gap-3">
-              <Bar className="h-12 w-full" />
-              <Bar className="h-12 w-full" />
-              <Bar className="h-12 w-full" />
-              <Bar className="h-12 w-full" />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-5 rounded-2xl border border-cream-100 bg-white p-4">
-            <div className="flex flex-col gap-2">
-              <Bar className="h-5 w-36 bg-cream-100" />
-              <Bar className="h-4 w-44" />
-            </div>
-            <div className="mx-auto size-32 rounded-full" />
-            <div className="flex flex-col gap-2.5">
-              <Bar className="h-4 w-full" />
-              <Bar className="h-4 w-full" />
-              <Bar className="h-4 w-full" />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4 rounded-2xl border border-cream-100 bg-white p-4">
-            <Bar className="h-5 w-40 bg-cream-100" />
-            <div className="flex flex-col gap-3">
-              <Bar className="h-36 w-full" />
-              <Bar className="h-36 w-full" />
-            </div>
-          </div>
-        </div>
+        </section>
       </div>
     </div>
   );

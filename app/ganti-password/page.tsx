@@ -39,7 +39,7 @@ export default function ChangePasswordPage() {
         className="flex w-full max-w-sm flex-col gap-4 rounded-lg border border-border bg-surface p-6"
       >
         <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-semibold text-teal-dark">Ganti password</h1>
+          <h1 className="text-xl font-semibold text-on-surface">Ganti password</h1>
           <p className="text-muted-foreground">
             Ini password sementara. Buat password baru Anda sendiri (minimal 8 karakter).
           </p>

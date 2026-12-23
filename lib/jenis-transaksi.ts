@@ -13,3 +13,8 @@ export const OUT_REASON_LABEL: Record<string, string> = {
   EXPIRED: "Kedaluwarsa",
   RETURN: "Retur",
 };
+
+/** Kode transaksi ringkas untuk ditampilkan di antrean dan daftar. */
+export function kodeTransaksi(id: string): string {
+  return `TRX-${id.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+}

@@ -1,47 +1,47 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Archive, PackageSearch, Plus, RotateCcw, Search, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { apiFetch } from "@/lib/api-client";
 
-type Supplier = { id: string; name: string; contact: string | null; isArchived: boolean };
-type Category = { id: string; name: string; isArchived: boolean };
+type Supplier = { id: string; name: string; contact: string | null; isArchived: boolean; _count: { transactions: number } };
+type Category = { id: string; name: string; isArchived: boolean; _count: { products: number } };
+type Unit = { id: string; code: string; name: string; allowDecimal: boolean; _count: { products: number } };
 
-type Tab = "supplier" | "kategori";
+type Tab = "supplier" | "kategori" | "satuan";
+type StatusFilter = "all" | "aktif" | "arsip";
 
 export default function MasterPage() {
   const [tab, setTab] = useState<Tab>("supplier");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]);
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sukses, setSukses] = useState<string | null>(null);
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
-  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [terpilih, setTerpilih] = useState<{ id: string; name: string; contact: string; isArchived: boolean } | null>(
+    null,
+  );
+  const [buatBaru, setBuatBaru] = useState(false);
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const fetchMaster = useCallback(async () => {
-    const [supplierResult, categoryResult] = await Promise.all([
+    const [supplierResult, categoryResult, unitResult] = await Promise.all([
       apiFetch<{ data: Supplier[] }>("/api/v1/suppliers"),
       apiFetch<{ data: Category[] }>("/api/v1/categories"),
+      apiFetch<{ data: Unit[] }>("/api/v1/units"),
     ]);
-    return { suppliers: supplierResult.data, categories: categoryResult.data };
+    return { suppliers: supplierResult.data, categories: categoryResult.data, units: unitResult.data };
   }, []);
 
   const load = useCallback(async () => {
@@ -50,6 +50,7 @@ export default function MasterPage() {
       const result = await fetchMaster();
       setSuppliers(result.suppliers);
       setCategories(result.categories);
+      setUnits(result.units);
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Gagal memuat data master.");
@@ -66,6 +67,7 @@ export default function MasterPage() {
         if (ignore) return;
         setSuppliers(result.suppliers);
         setCategories(result.categories);
+        setUnits(result.units);
       })
       .catch((caught: unknown) => {
         if (ignore) return;
@@ -87,44 +89,45 @@ export default function MasterPage() {
     };
   }, [fetchMaster]);
 
-  function openSupplier(supplier: Supplier | null) {
-    setEditingSupplier(supplier);
-    setEditingCategory(null);
-    setName(supplier?.name ?? "");
-    setContact(supplier?.contact ?? "");
-    setDialogOpen(true);
+  function pilih(item: { id: string; name: string; contact?: string | null; isArchived: boolean }) {
+    setTerpilih({ id: item.id, name: item.name, contact: item.contact ?? "", isArchived: item.isArchived });
+    setName(item.name);
+    setContact(item.contact ?? "");
+    setBuatBaru(false);
+    setError(null);
   }
 
-  function openCategory(category: Category | null) {
-    setEditingCategory(category);
-    setEditingSupplier(null);
-    setName(category?.name ?? "");
+  function mulaiBuatBaru() {
+    setTerpilih(null);
+    setBuatBaru(true);
+    setName("");
     setContact("");
-    setDialogOpen(true);
+    setError(null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setError(null);
+    setSukses(null);
 
     try {
-      if (editingSupplier) {
-        await apiFetch(`/api/v1/suppliers/${editingSupplier.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ name, contact: contact || null }),
-        });
-      } else if (editingCategory) {
-        await apiFetch(`/api/v1/categories/${editingCategory.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ name }),
-        });
-      } else if (tab === "supplier") {
-        await apiFetch("/api/v1/suppliers", { method: "POST", body: JSON.stringify({ name, contact: contact || undefined }) });
-      } else {
-        await apiFetch("/api/v1/categories", { method: "POST", body: JSON.stringify({ name }) });
+      if (buatBaru) {
+        if (tab === "supplier") {
+          await apiFetch("/api/v1/suppliers", {
+            method: "POST",
+            body: JSON.stringify({ name, contact: contact || undefined }),
+          });
+        } else {
+          await apiFetch("/api/v1/categories", { method: "POST", body: JSON.stringify({ name }) });
+        }
+      } else if (terpilih) {
+        const url = tab === "supplier" ? `/api/v1/suppliers/${terpilih.id}` : `/api/v1/categories/${terpilih.id}`;
+        const body = tab === "supplier" ? { name, contact: contact || null } : { name };
+        await apiFetch(url, { method: "PATCH", body: JSON.stringify(body) });
       }
-      setDialogOpen(false);
+      setSukses("Perubahan disimpan.");
+      setBuatBaru(false);
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Gagal menyimpan data.");
@@ -133,199 +136,472 @@ export default function MasterPage() {
     }
   }
 
-  async function archive(kind: "supplier" | "kategori", id: string, isArchived: boolean) {
+  async function arsipkanId(baseUrl: string, id: string, isArchived: boolean) {
+    setSaving(true);
     setError(null);
+    setSukses(null);
     try {
-      const url = kind === "supplier" ? `/api/v1/suppliers/${id}` : `/api/v1/categories/${id}`;
-      await apiFetch(url, { method: "PATCH", body: JSON.stringify({ isArchived: !isArchived }) });
+      await apiFetch(`${baseUrl}/${id}`, { method: "PATCH", body: JSON.stringify({ isArchived }) });
+      setSukses(isArchived ? "Data diarsipkan." : "Data diaktifkan kembali.");
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Gagal mengubah status data.");
+    } finally {
+      setSaving(false);
     }
   }
 
+  async function toggleArsip() {
+    if (!terpilih) return;
+    const baseUrl = tab === "supplier" ? "/api/v1/suppliers" : "/api/v1/categories";
+    await arsipkanId(baseUrl, terpilih.id, !terpilih.isArchived);
+  }
+
+  const supplierAktif = suppliers.filter((item) => !item.isArchived).length;
+  const kategoriAktif = categories.filter((item) => !item.isArchived).length;
+  const diarsipkan =
+    suppliers.filter((item) => item.isArchived).length + categories.filter((item) => item.isArchived).length;
+
+  const cari = search.trim().toLowerCase();
+  const cocokStatus = (isArchived: boolean) =>
+    statusFilter === "all" || (statusFilter === "aktif" && !isArchived) || (statusFilter === "arsip" && isArchived);
+
+  const barisSupplier = suppliers.filter(
+    (item) =>
+      (item.name.toLowerCase().includes(cari) || (item.contact ?? "").toLowerCase().includes(cari)) &&
+      cocokStatus(item.isArchived),
+  );
+  const barisKategori = categories.filter((item) => item.name.toLowerCase().includes(cari) && cocokStatus(item.isArchived));
+
+  const usageTerpilih =
+    tab === "supplier" && terpilih
+      ? (suppliers.find((item) => item.id === terpilih.id)?._count.transactions ?? 0)
+      : tab === "kategori" && terpilih
+        ? (categories.find((item) => item.id === terpilih.id)?._count.products ?? 0)
+        : null;
+
   return (
-    <main className="flex flex-1 flex-col gap-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold text-teal-dark">Master data</h1>
-          <p className="text-muted-foreground">Supplier dan kategori. Data yang sudah dipakai diarsipkan, tidak dihapus.</p>
-        </div>
-        {canManage ? (
-          <Button onClick={() => (tab === "supplier" ? openSupplier(null) : openCategory(null))}>
-            {tab === "supplier" ? "Tambah supplier" : "Tambah kategori"}
-          </Button>
-        ) : null}
-      </div>
-
-      <div className="flex gap-2">
-        <Button variant={tab === "supplier" ? "default" : "outline"} size="sm" onClick={() => setTab("supplier")}>
-          Supplier
-        </Button>
-        <Button variant={tab === "kategori" ? "default" : "outline"} size="sm" onClick={() => setTab("kategori")}>
-          Kategori
-        </Button>
-      </div>
-
+    <div className="flex flex-col gap-6">
       {error ? (
-        <p role="alert" className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-danger">
+        <p role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-on-danger-soft">
           {error}
         </p>
       ) : null}
+      {sukses ? (
+        <p role="status" className="rounded-md border border-success-border bg-success-soft px-3 py-2 text-on-success-soft">
+          {sukses}
+        </p>
+      ) : null}
 
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-        {tab === "supplier" ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nama</TableHead>
-                <TableHead>Kontak</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Aksi</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell colSpan={4} className="text-muted-foreground">
-                    Memuat...
-                  </TableCell>
-                </TableRow>
-              ) : suppliers.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={4} className="text-muted-foreground">
-                    Belum ada supplier.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                suppliers.map((supplier) => (
-                  <TableRow key={supplier.id}>
-                    <TableCell className="font-medium">{supplier.name}</TableCell>
-                    <TableCell>{supplier.contact ?? "-"}</TableCell>
-                    <TableCell>
-                      {supplier.isArchived ? <Badge variant="secondary">Diarsipkan</Badge> : <Badge>Aktif</Badge>}
-                    </TableCell>
-                    <TableCell className="space-x-2 text-right">
-                      {canManage ? (
-                        <>
-                          <Button variant="outline" size="sm" onClick={() => openSupplier(supplier)}>
-                            Ubah
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void archive("supplier", supplier.id, supplier.isArchived)}
-                          >
-                            {supplier.isArchived ? "Aktifkan" : "Arsipkan"}
-                          </Button>
-                        </>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nama</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Aksi</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell colSpan={3} className="text-muted-foreground">
-                    Memuat...
-                  </TableCell>
-                </TableRow>
-              ) : categories.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={3} className="text-muted-foreground">
-                    Belum ada kategori.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                categories.map((category) => (
-                  <TableRow key={category.id}>
-                    <TableCell className="font-medium">{category.name}</TableCell>
-                    <TableCell>
-                      {category.isArchived ? <Badge variant="secondary">Diarsipkan</Badge> : <Badge>Aktif</Badge>}
-                    </TableCell>
-                    <TableCell className="space-x-2 text-right">
-                      {canManage ? (
-                        <>
-                          <Button variant="outline" size="sm" onClick={() => openCategory(category)}>
-                            Ubah
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void archive("kategori", category.id, category.isArchived)}
-                          >
-                            {category.isArchived ? "Aktifkan" : "Arsipkan"}
-                          </Button>
-                        </>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        )}
+      {/* Ringkasan master data */}
+      <section aria-label="Ringkasan Master Data" className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+        <article className="flex h-full flex-col justify-between gap-4 rounded-lg bg-sidebar p-6 text-on-sidebar lg:col-span-7">
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-label text-label-md text-primary-soft">Ringkasan Referensi Gudang</span>
+            <span className="rounded-full bg-sidebar-hover px-3 py-1 font-label text-label-sm text-primary-soft">
+              Owner &amp; Admin
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-4 border-t border-sidebar-hover pt-2">
+            <div>
+              <span className="font-label text-label-sm text-sidebar-muted">Supplier Aktif</span>
+              <p className="font-mono text-headline-lg tabular-nums text-on-sidebar">{supplierAktif}</p>
+            </div>
+            <div>
+              <span className="font-label text-label-sm text-sidebar-muted">Kategori Aktif</span>
+              <p className="font-mono text-headline-lg tabular-nums text-primary-soft">{kategoriAktif}</p>
+            </div>
+            <div>
+              <span className="font-label text-label-sm text-sidebar-muted">Diarsipkan</span>
+              <p className="font-mono text-headline-lg tabular-nums text-warning">{diarsipkan}</p>
+            </div>
+          </div>
+        </article>
+
+        <article className="flex h-full flex-col justify-between gap-3 rounded-lg border border-border bg-surface p-6 lg:col-span-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-headline text-title-md text-on-surface">Aturan Integritas Data</h2>
+            <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />
+          </div>
+          <p className="font-body text-body-sm text-pretty text-secondary-text">
+            Nama supplier dan kategori wajib unik. Entitas yang sudah dirujuk transaksi atau SKU tidak dihapus
+            permanen, melainkan diarsipkan agar riwayat tetap utuh.
+          </p>
+        </article>
+      </section>
+
+      {/* Tab dan filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Tab master data" className="flex flex-wrap items-center gap-2">
+          {[
+            { key: "supplier", label: `Supplier (${suppliers.length})` },
+            { key: "kategori", label: `Kategori (${categories.length})` },
+            { key: "satuan", label: `Satuan Tetap (${units.length})` },
+          ].map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.key}
+              onClick={() => {
+                setTab(item.key as Tab);
+                setTerpilih(null);
+                setBuatBaru(false);
+                setSearch("");
+              }}
+              className={`min-h-[44px] rounded-full px-4 font-label text-label-sm transition-colors ${
+                tab === item.key
+                  ? "bg-sidebar text-on-sidebar"
+                  : "border border-border bg-surface text-secondary-text hover:text-on-surface"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {tab === "satuan" ? null : (
+            <>
+              <div role="group" aria-label="Filter status" className="inline-flex items-center rounded border border-border bg-surface p-1">
+                {[
+                  { key: "all", label: "Semua" },
+                  { key: "aktif", label: "Aktif" },
+                  { key: "arsip", label: "Diarsipkan" },
+                ].map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setStatusFilter(item.key as StatusFilter)}
+                    className={`min-h-[44px] rounded px-3 font-label text-label-sm transition-colors ${
+                      statusFilter === item.key
+                        ? "bg-primary text-on-primary"
+                        : "text-secondary-text hover:text-on-surface"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative w-full sm:w-60">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-secondary-text"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  placeholder={tab === "kategori" ? "Cari kategori..." : "Cari supplier..."}
+                  className="pl-9"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle>
-                {editingSupplier
-                  ? "Ubah supplier"
-                  : editingCategory
-                    ? "Ubah kategori"
-                    : tab === "supplier"
-                      ? "Tambah supplier"
-                      : "Tambah kategori"}
-              </DialogTitle>
-              <DialogDescription>Nama harus unik dan belum dipakai data lain.</DialogDescription>
-            </DialogHeader>
+      <section className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+        {/* Tabel data */}
+        <div className="overflow-hidden rounded-lg border border-border bg-surface xl:col-span-8">
+          {loading ? (
+            <div className="flex flex-col gap-3 p-6" aria-busy="true">
+              {[0, 1, 2, 3].map((index) => (
+                <div key={index} className="h-10 w-full animate-pulse rounded-md bg-surface-muted" />
+              ))}
+            </div>
+          ) : tab === "satuan" ? (
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-surface-muted hover:bg-surface-muted">
+                  <TableHead className="py-3">Kode Satuan</TableHead>
+                  <TableHead className="py-3">Nama Satuan</TableHead>
+                  <TableHead className="py-3">Keterangan</TableHead>
+                  <TableHead className="py-3 text-right">Penggunaan</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {units.map((unit) => (
+                  <TableRow key={unit.id}>
+                    <TableCell className="font-mono text-mono-sm font-semibold text-primary">{unit.code}</TableCell>
+                    <TableCell className="font-label text-label-md text-on-surface">{unit.name}</TableCell>
+                    <TableCell className="font-body text-body-sm text-secondary-text">
+                      {unit.allowDecimal ? "Boleh desimal" : "Tanpa desimal"}
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-mono-sm tabular-nums text-secondary-text">
+                      {unit._count.products} SKU
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : tab === "supplier" ? (
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-surface-muted hover:bg-surface-muted">
+                  <TableHead className="py-3">Supplier</TableHead>
+                  <TableHead className="py-3">Kontak</TableHead>
+                  <TableHead className="py-3">Status</TableHead>
+                  <TableHead className="py-3 text-right">Aksi</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {barisSupplier.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="font-body text-body-sm text-secondary-text">
+                      {search ? "Tidak ada supplier yang cocok." : "Belum ada supplier."}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  barisSupplier.map((supplier) => (
+                    <TableRow
+                      key={supplier.id}
+                      className={terpilih?.id === supplier.id ? "bg-primary-soft" : undefined}
+                      onClick={() => pilih(supplier)}
+                    >
+                      <TableCell
+                        className={`font-label text-label-md ${supplier.isArchived ? "text-secondary-text" : "text-on-surface"}`}
+                      >
+                        {supplier.name}
+                      </TableCell>
+                      <TableCell className="font-body text-body-sm text-secondary-text">{supplier.contact ?? "-"}</TableCell>
+                      <TableCell>
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 font-label text-label-sm ${
+                            supplier.isArchived
+                              ? "border-border bg-plum-soft text-on-plum-soft"
+                              : "border-success-border bg-success-soft text-on-success-soft"
+                          }`}
+                        >
+                          {supplier.isArchived ? "Diarsipkan" : "Aktif"}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {terpilih?.id === supplier.id ? (
+                          <span className="font-label text-label-sm text-primary">Sedang diedit</span>
+                        ) : supplier.isArchived ? (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void arsipkanId("/api/v1/suppliers", supplier.id, !supplier.isArchived);
+                            }}
+                            className="min-h-[44px] rounded px-3 font-label text-label-sm text-primary transition-colors hover:bg-primary-soft"
+                          >
+                            Pulihkan
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              pilih(supplier);
+                            }}
+                            className="min-h-[44px] rounded px-3 font-label text-label-sm text-primary transition-colors hover:bg-primary-soft"
+                          >
+                            Ubah
+                          </button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-surface-muted hover:bg-surface-muted">
+                  <TableHead className="py-3">Kategori</TableHead>
+                  <TableHead className="py-3">Terhubung</TableHead>
+                  <TableHead className="py-3">Status</TableHead>
+                  <TableHead className="py-3 text-right">Aksi</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {barisKategori.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="font-body text-body-sm text-secondary-text">
+                      {search ? "Tidak ada kategori yang cocok." : "Belum ada kategori."}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  barisKategori.map((category) => (
+                    <TableRow
+                      key={category.id}
+                      className={terpilih?.id === category.id ? "bg-primary-soft" : undefined}
+                      onClick={() => pilih(category)}
+                    >
+                      <TableCell
+                        className={`font-label text-label-md ${category.isArchived ? "text-secondary-text" : "text-on-surface"}`}
+                      >
+                        {category.name}
+                      </TableCell>
+                      <TableCell className="font-mono text-mono-sm tabular-nums text-secondary-text">
+                        {category._count.products} SKU
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 font-label text-label-sm ${
+                            category.isArchived
+                              ? "border-border bg-plum-soft text-on-plum-soft"
+                              : "border-success-border bg-success-soft text-on-success-soft"
+                          }`}
+                        >
+                          {category.isArchived ? "Diarsipkan" : "Aktif"}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {terpilih?.id === category.id ? (
+                          <span className="font-label text-label-sm text-primary">Sedang diedit</span>
+                        ) : category.isArchived ? (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void arsipkanId("/api/v1/categories", category.id, !category.isArchived);
+                            }}
+                            className="min-h-[44px] rounded px-3 font-label text-label-sm text-primary transition-colors hover:bg-primary-soft"
+                          >
+                            Pulihkan
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              pilih(category);
+                            }}
+                            className="min-h-[44px] rounded px-3 font-label text-label-sm text-primary transition-colors hover:bg-primary-soft"
+                          >
+                            Ubah
+                          </button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          )}
+        </div>
 
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="name">Nama</Label>
-              <Input id="name" required value={name} onChange={(event) => setName(event.target.value)} />
+        {/* Panel editor */}
+        {tab === "satuan" ? (
+          <aside
+            aria-label="Satuan Sistem"
+            className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5 xl:sticky xl:top-6 xl:col-span-4"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <h2 className="font-headline text-title-md text-on-surface">Satuan Sistem (Read-only)</h2>
+              <span className="rounded-full bg-primary-soft px-2.5 py-0.5 font-label text-label-sm text-primary">Tetap</span>
+            </div>
+            <p className="font-body text-body-sm text-pretty text-secondary-text">
+              Daftar satuan standar dikunci oleh sistem agar konsistensi stok di seluruh transaksi masuk, keluar, dan
+              koreksi tetap terjaga.
+            </p>
+            <div className="flex items-center justify-between rounded-md border border-border bg-surface-muted p-3">
+              <span className="font-body text-body-sm text-secondary-text">Total satuan aktif</span>
+              <span className="font-mono text-mono-sm font-semibold tabular-nums text-on-surface">
+                {units.length} satuan
+              </span>
+            </div>
+          </aside>
+        ) : (
+          <aside
+            aria-label="Editor Data Master"
+            className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 xl:sticky xl:top-6 xl:col-span-4"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <h2 className="font-headline text-title-md text-on-surface">
+                {buatBaru
+                  ? tab === "supplier"
+                    ? "Buat Supplier Baru"
+                    : "Buat Kategori Baru"
+                  : terpilih
+                    ? "Ubah Data"
+                    : "Pilih Data"}
+              </h2>
+              {canManage ? (
+                <button
+                  type="button"
+                  onClick={mulaiBuatBaru}
+                  className="inline-flex items-center gap-1 rounded font-label text-label-sm text-primary hover:underline"
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  Buat Baru
+                </button>
+              ) : null}
             </div>
 
-            {tab === "supplier" ? (
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="contact">Kontak</Label>
-                <Input
-                  id="contact"
-                  placeholder="Telepon atau email"
-                  value={contact}
-                  onChange={(event) => setContact(event.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Boleh telepon atau email. Supaya konsisten, tulis dengan format yang sama, contoh 0812 3456 789.
-                </p>
-              </div>
-            ) : null}
+            {!terpilih && !buatBaru ? (
+              <p className="flex items-center gap-2 font-body text-body-sm text-secondary-text">
+                <PackageSearch className="size-4 shrink-0" aria-hidden="true" />
+                Pilih baris di tabel untuk mengubah datanya.
+              </p>
+            ) : (
+              <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="master-name">
+                    {tab === "supplier" ? "Nama Supplier" : "Nama Kategori"} *
+                  </Label>
+                  <Input
+                    id="master-name"
+                    required
+                    disabled={!canManage}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </div>
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                Batal
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving ? "Menyimpan..." : "Simpan"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </main>
+                {tab === "supplier" ? (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="master-contact">Kontak (Telepon / Email)</Label>
+                    <Input
+                      id="master-contact"
+                      disabled={!canManage}
+                      placeholder="Contoh: 0812-xxxx-xxxx atau email"
+                      value={contact}
+                      onChange={(event) => setContact(event.target.value)}
+                    />
+                    <p className="font-body text-label-sm text-muted-text">
+                      Boleh telepon atau email, bebas teks. Supaya konsisten, tulis dengan format yang sama.
+                    </p>
+                  </div>
+                ) : null}
+
+                {terpilih && usageTerpilih !== null ? (
+                  <div className="flex items-center justify-between rounded-md border border-border bg-surface-muted p-3">
+                    <span className="font-body text-body-sm text-secondary-text">
+                      {tab === "supplier" ? "Terhubung ke transaksi" : "Dipakai oleh SKU"}
+                    </span>
+                    <span className="font-mono text-mono-sm font-semibold tabular-nums text-on-surface">
+                      {tab === "supplier" ? `${usageTerpilih} transaksi` : `${usageTerpilih} SKU`}
+                    </span>
+                  </div>
+                ) : null}
+
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  {terpilih ? (
+                    <Button type="button" variant="outline" disabled={!canManage || saving} onClick={() => void toggleArsip()}>
+                      <Archive className="size-4" />
+                      {terpilih.isArchived ? "Aktifkan" : "Arsipkan"}
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="ghost" onClick={() => setBuatBaru(false)}>
+                      <RotateCcw className="size-4" />
+                      Batal
+                    </Button>
+                  )}
+                  <Button type="submit" disabled={!canManage || saving}>
+                    {saving ? "Menyimpan..." : "Simpan Perubahan"}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </aside>
+        )}
+      </section>
+    </div>
   );
 }

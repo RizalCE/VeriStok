@@ -1,12 +1,9 @@
 "use client";
 
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Cell,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -33,122 +30,178 @@ function TooltipIsi({
   if (!active || !payload?.length) return null;
 
   return (
-    <div className="rounded-lg bg-teal-900 px-3 py-2 text-white shadow-lg">
-      <p className="text-[13px] font-semibold text-cream-200">{label}</p>
+    <div className="min-w-[172px] rounded-md border border-sidebar-hover bg-sidebar px-3.5 py-2.5 text-on-sidebar shadow-lg">
+      <p className="mb-1.5 font-label text-label-sm text-sidebar-muted">{label}</p>
       {payload.map((item) => (
-        <p key={item.name} className="flex items-center gap-2 text-[13px]">
-          <span className="size-2 rounded-full" style={{ backgroundColor: item.color }} />
-          <span className="text-white/80">{item.name}</span>
-          <span className="ml-auto font-medium text-white">{item.value}</span>
-        </p>
+        <div key={item.name} className="mb-1 flex items-center justify-between gap-4 last:mb-0">
+          <span className="flex items-center gap-1.5 font-body text-body-sm">
+            <span className="size-2 rounded-full" style={{ backgroundColor: item.color }} />
+            {item.name}
+          </span>
+          <span className="font-mono text-mono-md font-bold tabular-nums">{item.value}</span>
+        </div>
       ))}
     </div>
   );
 }
 
-/** Grafik pergerakan stok 7 hari (line chart) sesuai desain FigCraft. */
-export function GrafikPergerakan({ data }: { data: DashboardData["pergerakan"] }) {
+/** Grafik pergerakan stok 7 hari sesuai desain dashboard. */
+export function GrafikPergerakan({
+  data,
+  periode,
+}: {
+  data: DashboardData["pergerakan"];
+  periode: string;
+}) {
+  const chart = data;
+
   return (
-    <section className="rounded-xl border border-cream-100 bg-white p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col">
-          <h2 className="text-base font-semibold text-teal-900">Pergerakan Stok 7 Hari</h2>
-          <p className="text-[13px] text-gray-600">Jumlah barang masuk dan keluar yang sudah disetujui</p>
+    <section aria-label="Grafik Pergerakan Stok" className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="font-title text-title-md text-on-surface">Pergerakan Stok</h2>
+          <p className="font-body text-body-sm text-secondary-text">{periode}</p>
         </div>
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1 text-[13px] font-medium">
-            <span className="size-2 rounded-full" style={{ backgroundColor: MASUK }} />
-            Barang Masuk
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="flex items-center gap-2">
+            <span className="size-2.5 shrink-0 rounded-full bg-primary" />
+            <span className="font-label text-label-sm text-on-surface">Barang Masuk</span>
           </span>
-          <span className="flex items-center gap-1 text-[13px] font-medium">
-            <span className="size-2 rounded-full" style={{ backgroundColor: KELUAR }} />
-            Barang Keluar
+          <span className="flex items-center gap-2">
+            <span className="size-2.5 shrink-0 rounded-full bg-warning" />
+            <span className="font-label text-label-sm text-on-surface">Barang Keluar</span>
           </span>
-          <span className="rounded-full border border-cream-100 bg-cream-50 px-3 py-1 text-[13px] font-semibold text-teal-900">
+          <span className="inline-flex items-center rounded-full border border-border bg-surface-muted px-2.5 py-0.5 font-label text-label-sm text-on-surface-muted">
             7 Hari
           </span>
         </div>
       </div>
 
-      <div className="mt-4 h-[220px] w-full">
+      <div className="h-[260px] w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
-            <CartesianGrid stroke={GRID} vertical={false} />
-            <XAxis dataKey="date" tickLine={false} axisLine={false} tick={{ fill: "#5A6B6F", fontSize: 13 }} />
-            <YAxis tickLine={false} axisLine={false} tick={{ fill: "#5A6B6F", fontSize: 13 }} width={40} />
-            <Tooltip content={<TooltipIsi />} cursor={{ stroke: "#5D8A91" }} />
-            <Line
+          <AreaChart data={chart} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+            <defs>
+              <linearGradient id="grad-masuk" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={MASUK} stopOpacity={0.12} />
+                <stop offset="100%" stopColor={MASUK} stopOpacity={0} />
+              </linearGradient>
+              <linearGradient id="grad-keluar" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={KELUAR} stopOpacity={0.12} />
+                <stop offset="100%" stopColor={KELUAR} stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid stroke={GRID} strokeDasharray="4 4" vertical={false} />
+            <XAxis
+              dataKey="date"
+              tickLine={false}
+              axisLine={false}
+              tick={{ fill: "#728184", fontSize: 12, fontFamily: "var(--font-jetbrains-mono)" }}
+            />
+            <YAxis
+              tickLine={false}
+              axisLine={false}
+              tick={{ fill: "#728184", fontSize: 12, fontFamily: "var(--font-jetbrains-mono)" }}
+              width={44}
+            />
+            <Tooltip content={<TooltipIsi />} cursor={{ stroke: "#95B5BA", strokeDasharray: "3 3" }} />
+            <Area
               type="monotone"
               dataKey="masuk"
               name="Barang Masuk"
               stroke={MASUK}
-              strokeWidth={2}
+              strokeWidth={2.5}
+              fill="url(#grad-masuk)"
               dot={{ r: 3, fill: MASUK, stroke: "#FFFFFF", strokeWidth: 2 }}
-              activeDot={{ r: 4, fill: MASUK, stroke: "#FFFFFF", strokeWidth: 2 }}
+              activeDot={{ r: 4.5, fill: MASUK, stroke: "#FFFFFF", strokeWidth: 2 }}
             />
-            <Line
+            <Area
               type="monotone"
               dataKey="keluar"
               name="Barang Keluar"
               stroke={KELUAR}
-              strokeWidth={2}
+              strokeWidth={2.5}
+              fill="url(#grad-keluar)"
               dot={{ r: 3, fill: KELUAR, stroke: "#FFFFFF", strokeWidth: 2 }}
-              activeDot={{ r: 4, fill: KELUAR, stroke: "#FFFFFF", strokeWidth: 2 }}
+              activeDot={{ r: 4.5, fill: KELUAR, stroke: "#FFFFFF", strokeWidth: 2 }}
             />
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
       </div>
     </section>
   );
 }
 
-/** Donat kesehatan stok sesuai desain FigCraft. */
+/** Donat kesehatan stok (SVG statis, sesuai desain dashboard). */
 export function GrafikKesehatan({ kesehatan }: { kesehatan: DashboardData["kesehatan"] }) {
+  const total = kesehatan.total;
   const data = [
     { name: "Aman", value: kesehatan.aman, color: AMAN },
     { name: "Menipis", value: kesehatan.menipis, color: MENIPIS },
     { name: "Kritis", value: kesehatan.kritis, color: KRITIS },
   ];
+  const keliling = 289.03;
+  const persenAman = total === 0 ? 0 : Math.round((kesehatan.aman / total) * 100);
+  let offset = 0;
 
   return (
-    <section className="rounded-xl border border-cream-100 bg-white p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-col">
-          <h2 className="text-xl font-semibold text-teal-900">Kesehatan Stok</h2>
-          <p className="text-[13px] text-gray-600">Distribusi status barang</p>
+    <section aria-label="Kesehatan Stok" className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="font-title text-title-md text-on-surface">Kesehatan Stok</h2>
+          <p className="font-body text-body-sm tabular-nums text-secondary-text">
+            Distribusi {total} SKU aktif
+          </p>
         </div>
-        <span className="flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2 py-1 text-[13px] font-semibold text-green-700">
-          {kesehatan.total} SKU
+        <span className="inline-flex shrink-0 items-center rounded-full border border-success-border bg-success-soft px-2.5 py-1 font-label text-label-sm tabular-nums text-on-success-soft">
+          {persenAman}% Aman
         </span>
       </div>
 
-      <div className="relative mx-auto mt-2 h-[128px] w-[128px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie data={data} dataKey="value" innerRadius={44} outerRadius={64} strokeWidth={0} startAngle={90} endAngle={-270}>
-              {data.map((entry) => (
-                <Cell key={entry.name} fill={entry.color} />
-              ))}
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-[31px] font-bold leading-none text-teal-900">{kesehatan.total}</span>
-          <span className="text-[13px] text-gray-500">Total SKU</span>
+      <div className="flex items-center justify-center py-2">
+        <div className="relative flex size-32 items-center justify-center">
+          <svg viewBox="0 0 120 120" className="size-full -rotate-90" role="img" aria-label="Distribusi kesehatan stok">
+            <circle cx="60" cy="60" r="46" fill="none" stroke={GRID} strokeWidth={14} />
+            {data.map((entry) => {
+              const panjang = total === 0 ? 0 : (entry.value / total) * keliling;
+              const geser = -offset;
+              offset += panjang;
+              return (
+                <circle
+                  key={entry.name}
+                  cx="60"
+                  cy="60"
+                  r="46"
+                  fill="none"
+                  stroke={entry.color}
+                  strokeWidth={14}
+                  strokeDasharray={`${panjang} ${keliling}`}
+                  strokeDashoffset={geser}
+                />
+              );
+            })}
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span className="font-mono text-headline-md leading-none font-bold tabular-nums text-on-surface">
+              {total}
+            </span>
+            <span className="mt-1 font-body text-label-sm text-secondary-text">Total SKU</span>
+          </div>
         </div>
       </div>
 
-      <ul className="mt-2 flex flex-col gap-2 border-t border-cream-100 pt-2">
+      <div className="flex flex-col gap-2.5 border-t border-border pt-2">
         {data.map((entry) => (
-          <li key={entry.name} className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-[13px] font-semibold text-teal-900">
-              <span className="size-2 rounded-full" style={{ backgroundColor: entry.color }} />
+          <div key={entry.name} className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2 font-label text-label-md text-on-surface">
+              <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: entry.color }} />
               {entry.name}
             </span>
-            <span className="text-[13px] font-medium text-gray-600">{entry.value}</span>
-          </li>
+            <span className="font-mono text-mono-sm tabular-nums text-secondary-text">
+              {entry.value} SKU · {total === 0 ? 0 : Math.round((entry.value / total) * 100)}%
+            </span>
+          </div>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }

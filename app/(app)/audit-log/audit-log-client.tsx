@@ -75,9 +75,8 @@ export default function AuditLogClient() {
   const totalPages = Math.max(1, Math.ceil(meta.total / meta.pageSize));
 
   return (
-    <main className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold text-teal-900">Audit Log</h1>
         <p className="text-[13px] text-muted-foreground">Riwayat aktivitas: siapa, aksi, kapan, dan nilai sebelum dan sesudah.</p>
       </div>
 
@@ -120,7 +119,7 @@ export default function AuditLogClient() {
       <div className="overflow-x-auto rounded-lg border border-border bg-surface">
         <Table>
           <TableHeader>
-            <TableRow className="bg-gray-50">
+            <TableRow className="bg-surface-muted">
               <TableHead>Waktu</TableHead>
               <TableHead>User</TableHead>
               <TableHead>Aksi</TableHead>
@@ -169,7 +168,7 @@ export default function AuditLogClient() {
                   </TableRow>
                   {terbuka === row.id ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="bg-cream-50">
+                      <TableCell colSpan={5} className="bg-background">
                         <div className="grid gap-4 sm:grid-cols-2">
                           <div>
                             <p className="text-xs font-semibold text-muted-foreground">Sebelum</p>
@@ -223,6 +222,6 @@ export default function AuditLogClient() {
           </Button>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
