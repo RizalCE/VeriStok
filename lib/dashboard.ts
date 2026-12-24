@@ -37,6 +37,8 @@ export type PengajuanItem = {
   code: string;
   type: string;
   requesterName: string;
+  /** Role pengaju; Admin hanya boleh memutuskan pengajuan Staff. */
+  requesterRole: string;
   createdAt: string;
   itemCount: number;
   totalQuantity: number;
@@ -163,7 +165,7 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
       id: true,
       type: true,
       createdAt: true,
-      createdBy: { select: { name: true } },
+      createdBy: { select: { name: true, role: true } },
       items: {
         select: {
           quantity: true,
@@ -184,6 +186,7 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
       code: kodeTransaksi(transaction.id),
       type: transaction.type,
       requesterName: transaction.createdBy.name,
+      requesterRole: transaction.createdBy.role,
       createdAt: transaction.createdAt.toISOString(),
       itemCount: transaction.items.length,
       totalQuantity,
@@ -191,8 +194,10 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
     };
   });
 
-  // Pergerakan stok 7 hari terakhir, dihitung dari transaksi yang sudah disetujui.
-  const mulai = new Date(today.getTime() - 6 * DAY);
+  // Pergerakan stok 30 hari terakhir, dihitung dari transaksi yang sudah disetujui.
+  // Klien memotong 7 atau 30 hari terakhir sesuai filter rentang grafik.
+  const HARI_GRAFIK = 30;
+  const mulai = new Date(today.getTime() - (HARI_GRAFIK - 1) * DAY);
   const movements = await db.transaction.findMany({
     where: { status: "APPROVED", decidedAt: { gte: mulai } },
     select: {
@@ -203,7 +208,7 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
   });
 
   const hari = new Map<string, { masuk: number; keluar: number }>();
-  for (let index = 0; index < 7; index += 1) {
+  for (let index = 0; index < HARI_GRAFIK; index += 1) {
     hari.set(tanggalWib(new Date(mulai.getTime() + index * DAY)), { masuk: 0, keluar: 0 });
   }
 

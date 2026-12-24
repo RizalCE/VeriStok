@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Area,
   AreaChart,
@@ -10,6 +11,8 @@ import {
   YAxis,
 } from "recharts";
 import type { DashboardData } from "@/lib/dashboard";
+import { potongGrafik, type RentangGrafik } from "@/lib/grafik-rentang";
+import { Dropdown } from "@/components/ui/dropdown";
 
 const MASUK = "#21616A";
 const KELUAR = "#EFA00F";
@@ -45,18 +48,17 @@ function TooltipIsi({
   );
 }
 
-/** Grafik pergerakan stok 7 hari sesuai desain dashboard. */
-export function GrafikPergerakan({
-  data,
-  periode,
-}: {
-  data: DashboardData["pergerakan"];
-  periode: string;
-}) {
-  const chart = data;
+/** Grafik pergerakan stok 7 hari, 30 hari, atau bulan berjalan sesuai desain dashboard. */
+export function GrafikPergerakan({ data }: { data: DashboardData["pergerakan"] }) {
+  const [rentang, setRentang] = useState<RentangGrafik>("7");
+  const chart = potongGrafik(data, rentang);
+  const periode =
+    chart.length > 0
+      ? `Total unit masuk & keluar · ${chart[0].date}–${chart[chart.length - 1].date} ${new Date().getFullYear()}`
+      : "Belum ada pergerakan stok";
 
   return (
-    <section aria-label="Grafik Pergerakan Stok" className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6">
+    <section aria-label="Grafik Pergerakan Stok" className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h2 className="font-title text-title-md text-on-surface">Pergerakan Stok</h2>
@@ -71,13 +73,23 @@ export function GrafikPergerakan({
             <span className="size-2.5 shrink-0 rounded-full bg-warning" />
             <span className="font-label text-label-sm text-on-surface">Barang Keluar</span>
           </span>
-          <span className="inline-flex items-center rounded-full border border-border bg-surface-muted px-2.5 py-0.5 font-label text-label-sm text-on-surface-muted">
-            7 Hari
-          </span>
+          <Dropdown
+            id="chart-range-trigger"
+            label="Pilih rentang waktu grafik"
+            value={rentang}
+            onChange={(value) => setRentang(value as RentangGrafik)}
+            align="right"
+            variant="pill"
+            opsi={[
+              { value: "7", label: "7 Hari" },
+              { value: "30", label: "30 Hari" },
+              { value: "bulan", label: "Bulan Ini" },
+            ]}
+          />
         </div>
       </div>
 
-      <div className="h-[260px] w-full">
+      <div className="h-[220px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chart} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
             <defs>
@@ -144,7 +156,7 @@ export function GrafikKesehatan({ kesehatan }: { kesehatan: DashboardData["keseh
   let offset = 0;
 
   return (
-    <section aria-label="Kesehatan Stok" className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6">
+    <section aria-label="Kesehatan Stok" className="flex shrink-0 flex-col gap-3 rounded-lg border border-border bg-surface p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-0.5">
           <h2 className="font-title text-title-md text-on-surface">Kesehatan Stok</h2>
@@ -157,8 +169,8 @@ export function GrafikKesehatan({ kesehatan }: { kesehatan: DashboardData["keseh
         </span>
       </div>
 
-      <div className="flex items-center justify-center py-2">
-        <div className="relative flex size-32 items-center justify-center">
+      <div className="flex items-center justify-center py-1">
+        <div className="relative flex size-28 items-center justify-center">
           <svg viewBox="0 0 120 120" className="size-full -rotate-90" role="img" aria-label="Distribusi kesehatan stok">
             <circle cx="60" cy="60" r="46" fill="none" stroke={GRID} strokeWidth={14} />
             {data.map((entry) => {
@@ -189,7 +201,7 @@ export function GrafikKesehatan({ kesehatan }: { kesehatan: DashboardData["keseh
         </div>
       </div>
 
-      <div className="flex flex-col gap-2.5 border-t border-border pt-2">
+      <div className="flex flex-col gap-2 border-t border-border pt-2">
         {data.map((entry) => (
           <div key={entry.name} className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-2 font-label text-label-md text-on-surface">

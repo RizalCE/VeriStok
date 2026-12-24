@@ -79,6 +79,33 @@ export async function createUserWithTemporaryPassword(input: { name: string; ema
   return { user: row, temporaryPassword };
 }
 
+/**
+ * Waktu login terakhir tiap user, diambil dari Supabase Auth.
+ * Dikembalikan sebagai Map id -> ISO string. Kalau Supabase tidak bisa dibaca,
+ * map kosong; pemanggil tetap bisa menampilkan daftar user.
+ */
+export async function lastSignInByUserId(ids: string[]): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  if (ids.length === 0) return result;
+
+  try {
+    const admin = createSupabaseAdmin();
+    const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (error || !data.users) return result;
+
+    for (const user of data.users) {
+      if (ids.includes(user.id) && user.last_sign_in_at) {
+        result.set(user.id, new Date(user.last_sign_in_at).toISOString());
+      }
+    }
+  } catch {
+    // Supabase Auth tidak terjangkau: daftar user tetap ditampilkan tanpa
+    // keterangan login terakhir.
+  }
+
+  return result;
+}
+
 /** Reset password user: password acak baru, user wajib ganti saat login berikutnya. */
 export async function resetUserPassword(targetId: string) {
   const target = await db.user.findUnique({ where: { id: targetId } });

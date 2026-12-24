@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
   ClipboardList,
+  Clock,
   Database,
   LayoutDashboard,
   LogOut,
@@ -16,10 +17,13 @@ import {
   Users,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
+import { EVENT_ANTREAN_BERUBAH } from "@/lib/events";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -31,6 +35,8 @@ const ROLE_LABEL: Record<Role, string> = { OWNER: "Owner", ADMIN: "Admin", STAFF
 type NavItem = {
   href: string;
   label: string;
+  /** Label ringkas untuk navbar bawah ponsel (lebarannya terbatas). */
+  labelPendek?: string;
   icon: typeof LayoutDashboard;
   roles: Role[];
 };
@@ -38,9 +44,9 @@ type NavItem = {
 /** Menu navigasi sesuai PRD bagian 6: role yang tidak boleh mengakses tidak ditampilkan. */
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["OWNER", "ADMIN", "STAFF"] },
-  { href: "/barang", label: "Barang", icon: Package, roles: ["OWNER", "ADMIN", "STAFF"] },
+  { href: "/barang", label: "Inventaris Barang", labelPendek: "Barang", icon: Package, roles: ["OWNER", "ADMIN", "STAFF"] },
   { href: "/transaksi", label: "Transaksi", icon: ArrowLeftRight, roles: ["OWNER", "ADMIN", "STAFF"] },
-  { href: "/persetujuan", label: "Persetujuan", icon: SquareCheckBig, roles: ["OWNER", "ADMIN"] },
+  { href: "/persetujuan", label: "Antrean Persetujuan", icon: SquareCheckBig, roles: ["OWNER", "ADMIN"] },
   { href: "/master", label: "Master Data", icon: Database, roles: ["OWNER", "ADMIN"] },
   { href: "/users", label: "User", icon: Users, roles: ["OWNER"] },
   { href: "/audit-log", label: "Audit Log", icon: ClipboardList, roles: ["OWNER"] },
@@ -83,6 +89,7 @@ export default function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [lainnyaOpen, setLainnyaOpen] = useState(false);
+  const [keluarOpen, setKeluarOpen] = useState(false);
   const [menungguPersetujuan, setMenungguPersetujuan] = useState(0);
 
   const menu = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
@@ -93,17 +100,26 @@ export default function AppShell({
   useEffect(() => {
     if (user.role === "STAFF") return;
     let batal = false;
-    apiFetch<{ meta: { total: number } }>("/api/v1/transactions?status=PENDING&page=1&pageSize=1")
-      .then((res) => {
-        if (!batal) setMenungguPersetujuan(res.meta.total);
-      })
-      .catch(() => undefined);
+
+    const loadMenunggu = () => {
+      apiFetch<{ meta: { total: number } }>("/api/v1/transactions?status=PENDING&page=1&pageSize=1")
+        .then((res) => {
+          if (!batal) setMenungguPersetujuan(res.meta.total);
+        })
+        .catch(() => undefined);
+    };
+
+    loadMenunggu();
+    // Badge harus menyusut begitu pengajuan disetujui dari halaman lain.
+    window.addEventListener(EVENT_ANTREAN_BERUBAH, loadMenunggu);
     return () => {
       batal = true;
+      window.removeEventListener(EVENT_ANTREAN_BERUBAH, loadMenunggu);
     };
   }, [user.role, pathname]);
 
   async function logout() {
+    setKeluarOpen(false);
     await apiFetch<void>("/api/v1/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
@@ -114,7 +130,7 @@ export default function AppShell({
       {/* Sidebar desktop */}
       <aside className="hidden w-60 shrink-0 flex-col justify-between bg-sidebar text-on-sidebar lg:sticky lg:top-0 lg:flex lg:h-dvh">
         <div>
-          <div className="flex h-20 items-center gap-3 px-5">
+          <div className="flex h-20 items-center gap-3 border-b border-sidebar-hover px-5">
             <Image
               src="/logo.svg"
               alt="Logo VeriStok"
@@ -129,7 +145,7 @@ export default function AppShell({
             </div>
           </div>
 
-          <nav aria-label="Navigasi Utama" className="flex flex-col gap-1 py-2 pl-3">
+          <nav aria-label="Navigasi Utama" className="flex flex-col gap-1 py-3 pl-3">
             {menu.map((item) => {
               const Icon = item.icon;
               const isActive = aktif(item.href);
@@ -140,14 +156,14 @@ export default function AppShell({
                   aria-current={isActive ? "page" : undefined}
                   className={
                     isActive
-                      ? "sidebar-tab-active relative flex min-h-11 items-center gap-3 rounded-l-full bg-background pl-3.5 pr-4 font-label text-label-lg text-on-surface transition-colors duration-state-change"
-                      : "mr-3 flex min-h-11 items-center gap-3 rounded px-3.5 font-label text-label-md text-sidebar-muted transition-colors duration-state-change hover:bg-sidebar-hover hover:text-on-sidebar"
+                      ? "sidebar-tab-active relative flex min-h-[44px] items-center gap-3 rounded-l-full bg-background pl-3.5 pr-4 font-label text-label-lg text-on-surface transition-colors duration-state-change"
+                      : "flex min-h-[44px] items-center gap-3 rounded-l-full pl-3.5 pr-4 font-label text-label-md text-sidebar-muted transition-colors duration-state-change hover:bg-sidebar-hover hover:text-on-sidebar"
                   }
                 >
                   <Icon className={`size-5 shrink-0 ${isActive ? "text-primary" : ""}`} aria-hidden="true" />
                   <span className="flex-1">{item.label}</span>
                   {item.href === "/persetujuan" && menungguPersetujuan > 0 && (
-                    <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-warning px-1.5 font-mono text-mono-sm tabular-nums text-on-warning">
+                    <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-warning px-1.5 font-mono text-mono-sm tabular-nums text-on-warning">
                       {menungguPersetujuan}
                     </span>
                   )}
@@ -169,7 +185,7 @@ export default function AppShell({
           </div>
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={() => setKeluarOpen(true)}
             aria-label="Keluar dari sistem"
             className="inline-flex size-9 items-center justify-center rounded text-sidebar-muted transition-colors duration-state-change hover:bg-sidebar-hover hover:text-on-sidebar"
           >
@@ -205,7 +221,7 @@ export default function AppShell({
           </div>
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={() => setKeluarOpen(true)}
             aria-label="Keluar dari sistem"
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-border bg-surface-muted text-on-surface transition-colors duration-state-change hover:bg-background"
           >
@@ -213,7 +229,7 @@ export default function AppShell({
           </button>
         </header>
 
-        <main className="flex-1 p-4 pb-28 lg:p-8 lg:pb-8">{children}</main>
+        <main className="flex-1 p-5 pb-28 lg:p-6 lg:pb-6">{children}</main>
       </div>
 
       {/* Navbar bawah ponsel */}
@@ -236,7 +252,7 @@ export default function AppShell({
               }
             >
               <Icon className="size-5" aria-hidden="true" />
-              {item.label}
+              {item.labelPendek ?? item.label}
             </Link>
           );
         })}
@@ -278,6 +294,54 @@ export default function AppShell({
               })
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Konfirmasi keluar: jangan keluar langsung agar draf form tidak hilang. */}
+      <Dialog open={keluarOpen} onOpenChange={setKeluarOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Akhiri Sesi Kerja?</DialogTitle>
+            <DialogDescription>
+              Anda akan keluar dari VeriStok dan perlu masuk kembali untuk melanjutkan pekerjaan.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted p-3.5">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-label text-label-sm text-on-primary">
+                {inisial(user.name)}
+              </span>
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate font-label text-label-md text-on-surface">{user.name}</span>
+                <span className="font-body text-label-sm text-secondary-text">{ROLE_LABEL[user.role]}</span>
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-success-border bg-success-soft px-2.5 py-0.5 font-label text-label-sm text-on-success-soft">
+              <span className="size-1.5 rounded-full bg-success" />
+              Aktif
+            </span>
+          </div>
+
+          {menungguPersetujuan > 0 ? (
+            <div className="flex items-start gap-2.5 rounded-lg border border-warning-border bg-warning-soft/70 p-3.5">
+              <Clock className="mt-0.5 size-4 shrink-0 text-on-warning-soft" aria-hidden="true" />
+              <p className="font-body text-body-sm text-on-warning-soft">
+                Masih ada <strong>{menungguPersetujuan} pengajuan persetujuan</strong> yang menunggu tinjauan Anda
+                sebelum sesi diakhiri.
+              </p>
+            </div>
+          ) : null}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setKeluarOpen(false)}>
+              Tetap Masuk
+            </Button>
+            <Button variant="destructive" onClick={() => void logout()}>
+              <LogOut className="size-4" aria-hidden="true" />
+              Keluar Sekarang
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -206,7 +206,7 @@ describe("dashboard (PRD F09)", () => {
     expect(data.kpi.menunggu).toBeGreaterThanOrEqual(1);
   });
 
-  it("menghitung pergerakan barang masuk dan keluar 7 hari", async () => {
+  it("menghitung pergerakan barang masuk dan keluar 30 hari", async () => {
     const product = await makeProduct(0);
     const sebelum = await getDashboard(owner);
     const hariIniSebelum = sebelum.pergerakan[sebelum.pergerakan.length - 1];
@@ -219,7 +219,7 @@ describe("dashboard (PRD F09)", () => {
 
     expect(hariIni.masuk - hariIniSebelum.masuk).toBe(10);
     expect(hariIni.keluar - hariIniSebelum.keluar).toBe(4);
-    expect(data.pergerakan).toHaveLength(7);
+    expect(data.pergerakan).toHaveLength(30);
   });
 });
 

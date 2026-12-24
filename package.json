@@ -15,6 +15,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:seed": "prisma db seed",
+    "db:seed:dummy": "tsx scripts/seed-dummy.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "user:create": "tsx scripts/create-user.ts"

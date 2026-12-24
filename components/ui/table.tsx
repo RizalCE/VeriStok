@@ -63,7 +63,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "py-2.5 pr-4 font-label text-label-sm text-secondary-text [&:has([role=checkbox])]:pr-0",
+        "py-2 pr-4 font-label text-label-sm font-semibold text-on-surface [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
@@ -76,7 +76,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "py-3.5 pr-4 font-label text-label-md text-on-surface [&:has([role=checkbox])]:pr-0",
+        "py-1.5 pr-4 font-label text-label-md text-on-surface [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

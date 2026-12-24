@@ -12,17 +12,19 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { formatAngka } from "@/lib/angka";
+import { EVENT_ANTREAN_BERUBAH } from "@/lib/events";
 import { JENIS_TRANSAKSI } from "@/lib/jenis-transaksi";
 import type { DashboardData } from "@/lib/dashboard";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useToast } from "@/components/ui/toast";
 import DashboardSkeleton from "./skeleton";
 import { GrafikKesehatan, GrafikPergerakan } from "./grafik";
 
 const BADGE_JENIS: Record<string, string> = {
-  IN: "bg-surface text-on-surface-muted border border-border",
+  IN: "bg-primary-soft text-on-primary-soft border border-primary/20",
   OUT: "bg-warning-soft text-on-warning-soft border border-warning-border",
-  ADJUSTMENT: "bg-plum-soft text-plum border border-border",
+  ADJUSTMENT: "bg-plum-soft text-on-plum-soft border border-plum/20",
   OPENING: "bg-surface-muted text-secondary-text border border-border",
 };
 
@@ -35,6 +37,8 @@ export default function DashboardPage() {
   const [role, setRole] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     let ignore = false;
@@ -96,24 +100,57 @@ export default function DashboardPage() {
 
   const antreanUrl = role === "OWNER" || role === "ADMIN" ? "/persetujuan" : "/transaksi";
   const antreanJudul = role === "OWNER" || role === "ADMIN" ? "Antrean Persetujuan" : "Pengajuan Saya";
-  const periode =
-    data.pergerakan.length > 0
-      ? `Total unit masuk & keluar · ${data.pergerakan[0].date}–${data.pergerakan[data.pergerakan.length - 1].date} ${new Date().getFullYear()}`
-      : "Total unit masuk & keluar · 7 hari terakhir";
+
+  /** Owner memutuskan semua pengajuan, Admin hanya pengajuan milik Staff. */
+  function bisaSetujui(item: DashboardData["menunggu"][number]): boolean {
+    if (role === "OWNER") return true;
+    if (role === "ADMIN") return item.requesterRole === "STAFF";
+    return false;
+  }
+
+  async function setujui(item: DashboardData["menunggu"][number]) {
+    setBusyId(item.id);
+    try {
+      await apiFetch(`/api/v1/transactions/${item.id}/approve`, { method: "POST" });
+      setData((current) =>
+        current
+          ? {
+              ...current,
+              menunggu: current.menunggu.filter((row) => row.id !== item.id),
+              kpi: { ...current.kpi, menunggu: Math.max(0, current.kpi.menunggu - 1) },
+            }
+          : current,
+      );
+      toast.tampil({
+        judul: `Transaksi ${item.code} disetujui`,
+        pesan: "Saldo stok telah diperbarui dan dicatat ke Audit Log.",
+        varian: "sukses",
+      });
+      window.dispatchEvent(new Event(EVENT_ANTREAN_BERUBAH));
+    } catch (caught) {
+      toast.tampil({
+        judul: "Gagal menyetujui pengajuan",
+        pesan: caught instanceof Error ? caught.message : undefined,
+        varian: "gagal",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-      <div className="flex min-w-0 flex-col gap-6 xl:col-span-8">
+    <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
+      <div className="flex min-w-0 flex-col gap-3.5 xl:col-span-8">
         {/* Ringkasan metrik */}
         <section aria-label="Ringkasan Metrik" className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-[1.44fr_1fr_1fr]">
           <KartuKpi
             gelap
             label="Stok Menipis"
             nilai={data.kpi.stokMenipis}
-            konteks={`dari ${data.kesehatan.total} barang aktif`}
+            konteks={`${data.kesehatan.kritis} kritis · ${data.kesehatan.menipis} min`}
             ikon={<TriangleAlert className="size-5" />}
             warnaIkon="bg-danger text-on-danger"
-            tautan="/barang"
+            tautan="/barang?status=KRITIS,MENIPIS"
             tautanLabel="Lihat barang"
           />
           <KartuKpi
@@ -136,10 +173,10 @@ export default function DashboardPage() {
           />
         </section>
 
-        <GrafikPergerakan data={data.pergerakan} periode={periode} />
+        <GrafikPergerakan data={data.pergerakan} />
 
         {/* Stok menipis */}
-        <section aria-label="Daftar Stok Menipis" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
+        <section aria-label="Daftar Stok Menipis" className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-title text-title-md text-on-surface">Stok Menipis</h2>
             <Link
@@ -162,9 +199,9 @@ export default function DashboardPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Barang</TableHead>
-                  <TableHead className="text-right">Stok</TableHead>
-                  <TableHead className="text-right">Minimum</TableHead>
-                  <TableHead className="text-right">Status</TableHead>
+                  <TableHead className="pl-4 text-right">Stok</TableHead>
+                  <TableHead className="pl-4 text-right">Minimum</TableHead>
+                  <TableHead className="pr-0 pl-4 text-right">Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -176,16 +213,16 @@ export default function DashboardPage() {
                       </Link>
                     </TableCell>
                     <TableCell
-                      className={`text-right font-mono tabular-nums ${
+                      className={`pl-4 text-right font-mono text-mono-md tabular-nums ${
                         item.level === "KRITIS" ? "text-on-danger-soft" : "text-on-warning-soft"
                       }`}
                     >
                       {formatAngka(item.availableStock)} {item.unit}
                     </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums text-secondary-text">
+                    <TableCell className="pl-4 text-right font-mono text-mono-md tabular-nums text-secondary-text">
                       {formatAngka(item.minStock)} {item.unit}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="pr-0 pl-4 text-right">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-label text-label-sm ${
                           item.level === "KRITIS"
@@ -209,7 +246,7 @@ export default function DashboardPage() {
         </section>
 
         {/* Hampir kedaluwarsa */}
-        <section aria-label="Daftar Hampir Kedaluwarsa" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
+        <section aria-label="Daftar Hampir Kedaluwarsa" className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface p-4">
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-0.5">
               <h2 className="font-title text-title-md text-on-surface">Hampir Kedaluwarsa</h2>
@@ -269,12 +306,12 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-6 xl:col-span-4">
+      <div className="flex min-w-0 flex-col gap-4 xl:col-span-4 lg:h-full lg:min-h-0">
         <GrafikKesehatan kesehatan={data.kesehatan} />
 
         {/* Antrean */}
-        <section aria-label="Antrean Persetujuan" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
-          <div className="flex items-center justify-between gap-2">
+        <section aria-label="Antrean Persetujuan" className="flex min-h-0 flex-1 flex-col gap-3 rounded-lg border border-border bg-surface p-5">
+          <div className="flex shrink-0 items-center justify-between gap-2">
             <h2 className="whitespace-nowrap font-title text-title-md text-on-surface">{antreanJudul}</h2>
             <Link
               href={antreanUrl}
@@ -292,11 +329,11 @@ export default function DashboardPage() {
               </p>
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
               {data.menunggu.map((item) => (
                 <article
                   key={item.id}
-                  className="flex flex-col gap-3 rounded-md border border-border bg-surface-muted p-4"
+                  className="flex shrink-0 flex-col gap-2.5 rounded-md border border-border bg-surface-muted p-3.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
@@ -318,11 +355,21 @@ export default function DashboardPage() {
                   </div>
                   <div className="flex items-center justify-end gap-2">
                     <Link
-                      href={antreanUrl}
+                      href={`/transaksi/${item.id}`}
                       className="inline-flex min-h-[44px] items-center justify-center rounded px-3 py-2 font-label text-label-md text-primary transition-colors duration-state-change hover:bg-primary-soft"
                     >
                       Lihat
                     </Link>
+                    {bisaSetujui(item) ? (
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => void setujui(item)}
+                        className="inline-flex min-h-[44px] items-center justify-center rounded bg-primary px-4 py-2 font-label text-label-md text-on-primary transition-colors duration-state-change hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {busyId === item.id ? "Menyimpan..." : "Setujui"}
+                      </button>
+                    ) : null}
                   </div>
                 </article>
               ))}
@@ -357,8 +404,8 @@ function KartuKpi({
     <article
       className={
         gelap
-          ? "flex h-full flex-col justify-between gap-4 rounded-lg bg-sidebar p-4 text-on-sidebar lg:p-5"
-          : "flex h-full flex-col justify-between gap-4 rounded-lg border border-border bg-surface p-4 text-on-surface lg:p-5"
+          ? "flex h-full flex-col justify-between gap-3 rounded-lg bg-sidebar p-4 text-on-sidebar"
+          : "flex h-full flex-col justify-between gap-3 rounded-lg border border-border bg-surface p-4 text-on-surface"
       }
     >
       <div className="flex items-start justify-between gap-3">
@@ -367,7 +414,7 @@ function KartuKpi({
             {label}
           </h2>
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="font-mono text-mono-display tabular-nums">{nilai}</span>
+            <span className={`font-mono text-mono-display tabular-nums ${gelap ? "text-on-sidebar" : "text-on-surface"}`}>{nilai}</span>
             <span
               className={`font-body text-body-sm tabular-nums ${gelap ? "text-sidebar-muted" : "text-secondary-text"}`}
             >
@@ -377,7 +424,7 @@ function KartuKpi({
         </div>
         <span className={`flex size-12 shrink-0 items-center justify-center rounded-md ${warnaIkon}`}>{ikon}</span>
       </div>
-      <div className={`flex items-center border-t pt-3 ${gelap ? "border-sidebar-hover" : "border-border"}`}>
+      <div className={`flex items-center border-t pt-2.5 ${gelap ? "border-sidebar-hover" : "border-border"}`}>
         <Link
           href={tautan}
           className="inline-flex min-h-[44px] items-center gap-1 rounded px-1 font-label text-label-md text-primary transition-colors duration-state-change hover:bg-primary-soft"
