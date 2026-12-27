@@ -2,12 +2,27 @@ import { db } from "@/lib/db";
 import { ApiError } from "@/lib/api";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { generateTemporaryPassword } from "@/lib/password";
+import { demoModeAktif, isDemoEmail } from "@/lib/demo";
 import type { Role } from "@/lib/generated/prisma/enums";
 
 export type UserPatch = { role?: Role; isActive?: boolean };
 
 /** Klien Prisma untuk reads; bisa diganti transaction client saat pengujian. */
 type UserClient = Pick<typeof db, "user">;
+
+/**
+ * Akun demo tidak boleh diubah saat DEMO_MODE=true (PRD bagian 8): role,
+ * status aktif, dan passwordnya dikunci supaya akun demo tetap bisa dipakai.
+ */
+export function assertBolehDiubah(email: string) {
+  if (demoModeAktif() && isDemoEmail(email)) {
+    throw new ApiError(
+      403,
+      "DEMO_ACCOUNT_PROTECTED",
+      "Akun demo tidak boleh diubah (role, status aktif, atau password).",
+    );
+  }
+}
 
 /**
  * Aturan Owner terakhir (F02): Owner aktif terakhir tidak boleh dinonaktifkan
@@ -22,6 +37,8 @@ export async function assertOwnerInvariant(
   if (!target) {
     throw new ApiError(404, "NOT_FOUND", "User tidak ditemukan.");
   }
+
+  assertBolehDiubah(target.email);
 
   const losesOwner =
     target.role === "OWNER" &&
@@ -112,6 +129,8 @@ export async function resetUserPassword(targetId: string) {
   if (!target) {
     throw new ApiError(404, "NOT_FOUND", "User tidak ditemukan.");
   }
+
+  assertBolehDiubah(target.email);
 
   const temporaryPassword = generateTemporaryPassword();
   const admin = createSupabaseAdmin();

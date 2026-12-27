@@ -3,6 +3,14 @@
     {
       "path": "/api/v1/cron/expire-pending",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/v1/cron/reset-demo",
+      "schedule": "0 4 * * 0"
+    },
+    {
+      "path": "/api/v1/health",
+      "schedule": "0 8 * * *"
     }
   ]
 }

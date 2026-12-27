@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { ApiError, assertSameOrigin, errorResponse } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
+import { assertBolehDiubah } from "@/lib/users";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password";
 
@@ -17,6 +18,8 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const user = await requireUser({ allowPasswordChange: true });
     const body = bodySchema.parse(await request.json());
+
+    assertBolehDiubah(user.email);
 
     if (body.newPassword !== body.confirmPassword) {
       throw new ApiError(400, "PASSWORD_MISMATCH", "Konfirmasi password tidak sama dengan password baru.");
