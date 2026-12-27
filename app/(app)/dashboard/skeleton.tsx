@@ -5,7 +5,7 @@ function Bar({ className }: { className?: string }) {
 
 export default function DashboardSkeleton() {
   return (
-    <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12" aria-busy="true" aria-label="Memuat dashboard">
+    <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12" aria-busy="true" aria-label="Loading dashboard">
       <div className="flex min-w-0 flex-col gap-3.5 xl:col-span-8">
         <section className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-[1.44fr_1fr_1fr]">
           {[0, 1, 2].map((index) => (

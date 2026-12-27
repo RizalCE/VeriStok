@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
-import { getDashboard } from "@/lib/dashboard";
+import { getDashboard, anchorHariIniWib } from "@/lib/dashboard";
 import { assertCanReadAuditLog, listAuditLogs } from "@/lib/audit-log";
 import { createCategory, createProduct } from "@/lib/master";
 import { todayWib } from "@/lib/stock";
@@ -73,11 +73,12 @@ async function makeBatch(productId: string, options: { batchCode: string; quanti
   return batch;
 }
 
-async function makePending(actor: SessionUser, productId: string, quantity: number) {
+async function makePending(actor: SessionUser, productId: string, quantity: number, createdAt?: Date) {
   const transaction = await db.transaction.create({
     data: {
       type: "IN",
       createdById: actor.id,
+      createdAt: createdAt ?? new Date(),
       idempotencyKey: `uji-${crypto.randomUUID()}`,
       requestHash: "hash",
       items: {
@@ -99,6 +100,7 @@ async function makePending(actor: SessionUser, productId: string, quantity: numb
 async function makeApproved(
   actor: SessionUser,
   options: { type: "IN" | "OUT"; productId: string; quantity: number; direction: "INCREASE" | "DECREASE" },
+  decidedAt?: Date,
 ) {
   const transaction = await db.transaction.create({
     data: {
@@ -108,7 +110,7 @@ async function makeApproved(
       approvedById: owner.id,
       idempotencyKey: `uji-${crypto.randomUUID()}`,
       requestHash: "hash",
-      decidedAt: new Date(),
+      decidedAt: decidedAt ?? new Date(),
       items: {
         create: [
           {
@@ -220,6 +222,76 @@ describe("dashboard (PRD F09)", () => {
     expect(hariIni.masuk - hariIniSebelum.masuk).toBe(10);
     expect(hariIni.keluar - hariIniSebelum.keluar).toBe(4);
     expect(data.pergerakan).toHaveLength(30);
+  });
+
+  it("membandingkan jumlah stok menipis dengan kemarin", async () => {
+    const product = await makeProduct(20);
+    const batch = await makeBatch(product.id, { batchCode: "B1", quantity: 5 });
+    const sebelum = await getDashboard(owner);
+
+    // Stok masuk hari ini: kemarin masih di bawah minimum, hari ini sudah aman.
+    await makeApproved(staff, { type: "IN", productId: product.id, quantity: 20, direction: "INCREASE" });
+    await db.stockBatch.update({
+      where: { id: batch.id },
+      data: { quantity: new Prisma.Decimal(25) },
+    });
+
+    const sesudah = await getDashboard(owner);
+
+    expect(sesudah.deltaKpi.stokMenipis).toBe(sebelum.deltaKpi.stokMenipis - 1);
+  });
+
+  it("membandingkan batch hampir kedaluwarsa dengan kemarin", async () => {
+    const product = await makeProduct(0, 30);
+    const sebelum = await getDashboard(owner);
+
+    // Batch tepat 30 hari lagi: kemarin di luar jendela peringatan, hari ini masuk.
+    await makeBatch(product.id, { batchCode: "B1", quantity: 1, expiryDate: tanggal(30) });
+
+    const sesudah = await getDashboard(owner);
+
+    expect(sesudah.deltaKpi.hampirKedaluwarsa).toBe(sebelum.deltaKpi.hampirKedaluwarsa + 1);
+  });
+
+  it("membedakan pengajuan sebelum dan sesudah tengah malam WIB", async () => {
+    // 25 Desember 2026 16:00 WIB.
+    const now = new Date("2026-12-25T09:00:00.000Z");
+    const anchor = anchorHariIniWib(now);
+    const pengaju = await makeUser("STAFF");
+    const product = await makeProduct(0);
+
+    // 23:59 WIB kemarin: masih antrean kemarin. 00:01 WIB hari ini: pengajuan baru.
+    await makePending(pengaju, product.id, 1, new Date(anchor.getTime() - 60_000));
+    await makePending(pengaju, product.id, 1, new Date(anchor.getTime() + 60_000));
+
+    const data = await getDashboard(pengaju, now);
+
+    expect(data.kpi.menunggu).toBe(2);
+    expect(data.deltaKpi.menunggu).toBe(1);
+  });
+
+  it("menghitung mutasi stok sesuai hari WIB", async () => {
+    // 25 Desember 2026 16:00 WIB.
+    const now = new Date("2026-12-25T09:00:00.000Z");
+    const anchor = anchorHariIniWib(now);
+    const product = await makeProduct(20);
+    const batch = await makeBatch(product.id, { batchCode: "B1", quantity: 5 });
+    const sebelum = await getDashboard(owner, now);
+
+    // Mutasi pukul 03:00 WIB: masih "hari ini" menurut WIB, jadi kemarin stoknya 5.
+    await makeApproved(
+      staff,
+      { type: "IN", productId: product.id, quantity: 20, direction: "INCREASE" },
+      new Date(anchor.getTime() + 3 * 60 * 60 * 1000),
+    );
+    await db.stockBatch.update({
+      where: { id: batch.id },
+      data: { quantity: new Prisma.Decimal(25) },
+    });
+
+    const sesudah = await getDashboard(owner, now);
+
+    expect(sesudah.deltaKpi.stokMenipis).toBe(sebelum.deltaKpi.stokMenipis - 1);
   });
 });
 

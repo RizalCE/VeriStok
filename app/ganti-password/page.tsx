@@ -258,7 +258,7 @@ export default function ChangePasswordPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-accent px-5 py-3 font-label text-label-lg text-on-accent transition-colors duration-state-change hover:bg-primary hover:text-on-primary disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded bg-accent px-5 py-3 font-label text-label-lg text-on-accent transition-colors duration-state-change hover:bg-primary hover:text-on-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading ? "Memproses..." : "Simpan Kata Sandi & Masuk"}
                 <ArrowRight className="size-4" aria-hidden="true" />

@@ -60,7 +60,7 @@ export function Dropdown({
   const pemicu =
     variant === "pill"
       ? "inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-muted px-3 py-1 font-label text-label-sm text-on-surface transition-colors duration-state-change hover:bg-background"
-      : "flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md border border-border bg-surface-muted px-3 py-2 font-body text-body-sm text-on-surface transition-colors duration-state-change hover:bg-background";
+      : "flex min-h-[44px] w-full items-center justify-between gap-2 rounded border border-border bg-surface-muted px-3 py-2 font-body text-body-sm text-on-surface transition-colors duration-state-change hover:bg-background";
 
   return (
     <div ref={wadah} className={`relative ${className}`}>

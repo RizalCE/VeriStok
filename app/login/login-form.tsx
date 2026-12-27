@@ -117,6 +117,8 @@ export default function LoginForm({ sesiBerakhir = false }: { sesiBerakhir?: boo
             alt="Ilustrasi manajemen stok gudang VeriStok"
             width={384}
             height={288}
+            loading="eager"
+            fetchPriority="high"
             className="aspect-4/3 w-full max-w-sm rounded-lg object-cover"
           />
           <div className="flex flex-col gap-2">
@@ -318,7 +320,7 @@ export default function LoginForm({ sesiBerakhir = false }: { sesiBerakhir?: boo
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-1 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-accent px-5 py-3 font-label text-label-lg text-on-accent transition-colors duration-state-change hover:bg-primary hover:text-on-primary disabled:cursor-not-allowed disabled:opacity-75"
+                className="mt-1 flex min-h-[48px] w-full items-center justify-center gap-2 rounded bg-accent px-5 py-3 font-label text-label-lg text-on-accent transition-colors duration-state-change hover:bg-primary hover:text-on-primary disabled:cursor-not-allowed disabled:opacity-75"
               >
                 {loading ? (
                   <>

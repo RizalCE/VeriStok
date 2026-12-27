@@ -236,15 +236,34 @@
     transition-duration: 150ms;
   }
 
-  /* Tab menu aktif di sidebar: tab krem menyambung ke area konten
-     melalui lekukan sudut kanan (design/preview/02_dashboard_veristok). */
-  .sidebar-tab-active {
-    position: relative;
+  /* Pil menu aktif di sidebar: satu tab krem meluncur halus ke item aktif
+     (shared layout indicator tanpa dependency tambahan) dan menyambung ke area
+     konten melalui lekukan sudut kanan (design/preview/02_dashboard_veristok). */
+  .sidebar-pill {
+    position: absolute;
+    top: 0;
+    left: 0.75rem;
+    right: 0;
+    /* Di atas item sidebar (z-10) agar lekukan krem tidak tertimpa kotak
+       hover teal saat item di sebelahnya disorot. */
+    z-index: 20;
+    border-radius: 9999px 0 0 9999px;
+    background: var(--background);
+    pointer-events: none;
+    transition:
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sidebar-pill {
+      transition: none;
+    }
   }
 
   @media (min-width: 1024px) {
-    .sidebar-tab-active::before,
-    .sidebar-tab-active::after {
+    .sidebar-pill::before,
+    .sidebar-pill::after {
       content: "";
       position: absolute;
       right: 0;
@@ -253,13 +272,13 @@
       pointer-events: none;
     }
 
-    .sidebar-tab-active::before {
+    .sidebar-pill::before {
       top: -16px;
       border-bottom-right-radius: 16px;
       box-shadow: 6px 6px 0 6px var(--background);
     }
 
-    .sidebar-tab-active::after {
+    .sidebar-pill::after {
       bottom: -16px;
       border-top-right-radius: 16px;
       box-shadow: 6px -6px 0 6px var(--background);
