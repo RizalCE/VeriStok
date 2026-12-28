@@ -40,25 +40,32 @@ test("staf mengajukan barang keluar, admin menyetujui, stok berkurang", async ({
   ]);
   await staff.getByRole("button", { name: "Keluar", exact: true }).click();
 
-  // Pilih barang yang stoknya masih tersedia.
-  await staff.locator("#out-product").click();
-  const opsi = staff.getByRole("option");
-  await opsi.first().waitFor({ state: "visible", timeout: 30_000 });
-  const jumlahOpsi = await opsi.count();
+  // Pilih barang yang stoknya masih tersedia. Daftar produk mungkin belum
+  // ter-render saat form dibuka, jadi dropdown dibuka ulang sampai ada isi.
   let namaBarang = "";
   let stokSebelum = 0;
-  for (let index = 0; index < jumlahOpsi; index += 1) {
-    const teks = (await opsi.nth(index).textContent()) ?? "";
-    const cocok = teks.match(/^(.*?)\s*\(Tersedia:\s*([\d.,]+)/);
-    if (!cocok) continue;
-    const stok = Number(cocok[2].replace(/\./g, "").replace(",", "."));
-    if (stok <= 0) continue;
-    namaBarang = cocok[1].trim();
-    stokSebelum = stok;
-    break;
+  for (let percobaan = 0; percobaan < 3 && namaBarang === ""; percobaan += 1) {
+    await staff.locator("#out-product").click();
+    const opsi = staff.getByRole("option");
+    await opsi.first().waitFor({ state: "visible", timeout: 10_000 }).catch(() => undefined);
+    const jumlahOpsi = await opsi.count();
+    for (let index = 0; index < jumlahOpsi; index += 1) {
+      const teks = (await opsi.nth(index).textContent()) ?? "";
+      const cocok = teks.match(/^(.*?)\s*\(Tersedia:\s*([\d.,]+)/);
+      if (!cocok) continue;
+      const stok = Number(cocok[2].replace(/\./g, "").replace(",", "."));
+      if (stok <= 0) continue;
+      namaBarang = cocok[1].trim();
+      stokSebelum = stok;
+      break;
+    }
+    if (namaBarang === "") {
+      await staff.keyboard.press("Escape");
+      await staff.waitForTimeout(1_000);
+    }
   }
   expect(namaBarang, "harus ada barang dengan stok tersedia").not.toBe("");
-  await opsi.filter({ hasText: namaBarang }).first().click();
+  await staff.getByRole("option").filter({ hasText: namaBarang }).first().click();
 
   await staff.fill("#out-quantity", "1");
 
