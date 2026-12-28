@@ -21,7 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { apiFetch } from "@/lib/api-client";
@@ -449,25 +449,23 @@ export default function TransaksiPage() {
             </div>
 
             <div className="flex flex-col gap-1.5 border-t border-border pt-3">
-              <Label htmlFor="status-trx">Status</Label>
-              <Select
+              <span className="font-label text-label-sm text-secondary-text">Status</span>
+              <Dropdown
+                id="status-trx"
+                label="Pilih status transaksi"
                 value={status}
-                onValueChange={(value) => {
+                onChange={(value) => {
                   setStatus(value);
                   setPage(1);
                 }}
-              >
-                <SelectTrigger id="status-trx" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua Status ({meta.total})</SelectItem>
-                  <SelectItem value="PENDING">Pending</SelectItem>
-                  <SelectItem value="APPROVED">Disetujui</SelectItem>
-                  <SelectItem value="REJECTED">Ditolak</SelectItem>
-                  <SelectItem value="CANCELLED">Dibatalkan</SelectItem>
-                </SelectContent>
-              </Select>
+                opsi={[
+                  { value: "all", label: `Semua Status (${meta.total})` },
+                  { value: "PENDING", label: "Pending" },
+                  { value: "APPROVED", label: "Disetujui" },
+                  { value: "REJECTED", label: "Ditolak" },
+                  { value: "CANCELLED", label: "Dibatalkan" },
+                ]}
+              />
             </div>
           </section>
 

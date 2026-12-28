@@ -37,6 +37,8 @@ export type PengajuanItem = {
   code: string;
   type: string;
   requesterName: string;
+  /** Role pengaju; Admin hanya boleh memutuskan pengajuan Staff. */
+  requesterRole: string;
   createdAt: string;
   itemCount: number;
   totalQuantity: number;
@@ -45,6 +47,8 @@ export type PengajuanItem = {
 
 export type DashboardData = {
   kpi: { stokMenipis: number; hampirKedaluwarsa: number; menunggu: number };
+  /** Selisih KPI dibanding akhir kemarin (positif = jumlahnya bertambah). */
+  deltaKpi: { stokMenipis: number; hampirKedaluwarsa: number; menunggu: number };
   stokMenipis: StokMenipisItem[];
   hampirKedaluwarsa: HampirKedaluwarsaItem[];
   menunggu: PengajuanItem[];
@@ -59,16 +63,75 @@ function tanggalWib(date: Date): string {
   return wib.toISOString().slice(0, 10);
 }
 
-function labelTanggal(tanggal: string): string {
-  return new Date(`${tanggal}T00:00:00Z`).toLocaleDateString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    timeZone: "UTC",
-  });
+/**
+ * Awal hari ini menurut zona WIB, dinyatakan sebagai instants UTC.
+ * Midnight WIB = 17:00 UTC hari sebelumnya, dipakai sebagai batas "hari ini"
+ * saat membandingkan timestamp transaksi.
+ */
+export function anchorHariIniWib(now: Date = new Date()): Date {
+  return new Date(todayWib(now).getTime() - 7 * 60 * 60 * 1000);
 }
 
-export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
-  const today = todayWib();
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function labelTanggal(tanggal: string): string {
+  const [, bulan, hari] = tanggal.split("-");
+  return `${hari} ${BULAN[Number(bulan) - 1]}`;
+}
+
+export async function getDashboard(actor: SessionUser, now: Date = new Date()): Promise<DashboardData> {
+  const today = todayWib(now);
+  const awalHariIni = anchorHariIniWib(now);
+  const kemarin = new Date(today.getTime() - DAY);
+
+  // Pergerakan stok 30 hari terakhir, dihitung dari transaksi yang sudah disetujui.
+  // Klien memotong 7 atau 30 hari terakhir sesuai filter rentang grafik.
+  const HARI_GRAFIK = 30;
+  const mulai = new Date(today.getTime() - (HARI_GRAFIK - 1) * DAY);
+  const movements = await db.transaction.findMany({
+    where: { status: "APPROVED", decidedAt: { gte: mulai } },
+    select: {
+      type: true,
+      decidedAt: true,
+      items: { select: { quantity: true, direction: true, productId: true } },
+    },
+  });
+
+  const hari = new Map<string, { masuk: number; keluar: number }>();
+  for (let index = 0; index < HARI_GRAFIK; index += 1) {
+    hari.set(tanggalWib(new Date(mulai.getTime() + index * DAY)), { masuk: 0, keluar: 0 });
+  }
+
+  /** Net perubahan stok hari ini per produk; dipakai membandingkan stok kemarin. */
+  const mutasiHariIni = new Map<string, number>();
+  for (const movement of movements) {
+    const waktu = movement.decidedAt ?? null;
+    if (!waktu) continue;
+    const key = tanggalWib(waktu);
+    const target = hari.get(key);
+    if (target) {
+      for (const item of movement.items) {
+        const jumlah = item.quantity.toNumber();
+        if (movement.type === "IN" || movement.type === "OPENING") target.masuk += jumlah;
+        else if (movement.type === "OUT") target.keluar += jumlah;
+        else if (item.direction === "DECREASE") target.keluar += jumlah;
+      }
+    }
+
+    if (waktu < awalHariIni) continue;
+    for (const item of movement.items) {
+      const jumlah = item.quantity.toNumber();
+      const arah =
+        movement.type === "OUT" || (movement.type === "ADJUSTMENT" && item.direction === "DECREASE") ? -1 : 1;
+      mutasiHariIni.set(item.productId, (mutasiHariIni.get(item.productId) ?? 0) + arah * jumlah);
+    }
+  }
+
+  const pergerakan = [...hari.entries()].map(([date, nilai]) => ({
+    date: labelTanggal(date),
+    masuk: nilai.masuk,
+    keluar: nilai.keluar,
+  }));
 
   const products = await db.product.findMany({
     where: { isArchived: false },
@@ -96,6 +159,8 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
   let aman = 0;
   let menipis = 0;
   let kritis = 0;
+  let stokMenipisKemarin = 0;
+  let hampirKedaluwarsaKemarin = 0;
 
   for (const product of products) {
     let tersedia = 0;
@@ -103,6 +168,12 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
       tersedia += batch.quantity.toNumber() - batch.reservedQuantity.toNumber();
     }
     const minimum = product.minStock.toNumber();
+
+    // Stok kemarin = stok sekarang dikurangi mutasi yang disetujui hari ini.
+    // shortcut: batch yang diubah di luar transaksi dan perubahan reservedQuantity
+    // tidak tercermin, jadi angka kemarin hanya estimasi.
+    const tersediaKemarin = tersedia - (mutasiHariIni.get(product.id) ?? 0);
+    if (tersediaKemarin <= minimum) stokMenipisKemarin += 1;
 
     if (tersedia <= 0) {
       kritis += 1;
@@ -136,6 +207,10 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
       const expired = daysLeft < 0;
       if (!expired && daysLeft > product.expiryWarningDays) continue;
 
+      // Jendela peringatan digeser satu hari untuk membandingkan dengan kemarin.
+      const daysLeftKemarin = Math.round((batch.expiryDate.getTime() - kemarin.getTime()) / DAY);
+      if (daysLeftKemarin <= product.expiryWarningDays) hampirKedaluwarsaKemarin += 1;
+
       hampirKedaluwarsa.push({
         batchId: batch.id,
         productName: product.name,
@@ -163,7 +238,7 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
       id: true,
       type: true,
       createdAt: true,
-      createdBy: { select: { name: true } },
+      createdBy: { select: { name: true, role: true } },
       items: {
         select: {
           quantity: true,
@@ -184,6 +259,7 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
       code: kodeTransaksi(transaction.id),
       type: transaction.type,
       requesterName: transaction.createdBy.name,
+      requesterRole: transaction.createdBy.role,
       createdAt: transaction.createdAt.toISOString(),
       itemCount: transaction.items.length,
       totalQuantity,
@@ -191,48 +267,30 @@ export async function getDashboard(actor: SessionUser): Promise<DashboardData> {
     };
   });
 
-  // Pergerakan stok 7 hari terakhir, dihitung dari transaksi yang sudah disetujui.
-  const mulai = new Date(today.getTime() - 6 * DAY);
-  const movements = await db.transaction.findMany({
-    where: { status: "APPROVED", decidedAt: { gte: mulai } },
-    select: {
-      type: true,
-      decidedAt: true,
-      items: { select: { quantity: true, direction: true } },
+  // Antrean kemarin: sudah dibuat sebelum hari ini dan masih menunggu saat itu
+  // (belum diputuskan, atau baru diputuskan hari ini).
+  // shortcut: dibatasi 20 baris seperti daftar antrean di atas.
+  const pendingKemarin = await db.transaction.findMany({
+    where: {
+      createdAt: { lt: awalHariIni },
+      ...(actor.role === "STAFF" ? { createdById: actor.id } : {}),
+      OR: [{ status: "PENDING" }, { decidedAt: { gte: awalHariIni } }],
     },
+    orderBy: { createdAt: "asc" },
+    take: 20,
+    select: { id: true },
   });
-
-  const hari = new Map<string, { masuk: number; keluar: number }>();
-  for (let index = 0; index < 7; index += 1) {
-    hari.set(tanggalWib(new Date(mulai.getTime() + index * DAY)), { masuk: 0, keluar: 0 });
-  }
-
-  for (const movement of movements) {
-    const waktu = movement.decidedAt ?? null;
-    if (!waktu) continue;
-    const key = tanggalWib(waktu);
-    const target = hari.get(key);
-    if (!target) continue;
-
-    for (const item of movement.items) {
-      const jumlah = item.quantity.toNumber();
-      if (movement.type === "IN" || movement.type === "OPENING") target.masuk += jumlah;
-      else if (movement.type === "OUT") target.keluar += jumlah;
-      else if (item.direction === "DECREASE") target.keluar += jumlah;
-    }
-  }
-
-  const pergerakan = [...hari.entries()].map(([date, nilai]) => ({
-    date: labelTanggal(date),
-    masuk: nilai.masuk,
-    keluar: nilai.keluar,
-  }));
 
   return {
     kpi: {
       stokMenipis: stokMenipis.length,
       hampirKedaluwarsa: hampirKedaluwarsa.length,
       menunggu: menunggu.length,
+    },
+    deltaKpi: {
+      stokMenipis: stokMenipis.length - stokMenipisKemarin,
+      hampirKedaluwarsa: hampirKedaluwarsa.length - hampirKedaluwarsaKemarin,
+      menunggu: menunggu.length - pendingKemarin.length,
     },
     stokMenipis,
     hampirKedaluwarsa,

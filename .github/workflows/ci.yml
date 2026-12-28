@@ -52,3 +52,53 @@ jobs:
       - run: npm test
 
       - run: npm run build
+
+  e2e:
+    # Uji E2E butuh login Supabase dan akun demo. Kalau secret belum diisi,
+    # job ini dilewati (bukan dianggap hijau).
+    if: ${{ secrets.DEMO_PASSWORD != '' && secrets.NEXT_PUBLIC_SUPABASE_URL != '' }}
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: veristok
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/veristok?sslmode=disable
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+      DEMO_MODE: "true"
+      E2E_SERVER_COMMAND: npm run start
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx prisma migrate deploy
+
+      - run: npx prisma db seed
+
+      - run: npm run build
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npx playwright test

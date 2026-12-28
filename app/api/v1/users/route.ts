@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { assertSameOrigin, errorResponse } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
-import { createUserWithTemporaryPassword } from "@/lib/users";
+import { createUserWithTemporaryPassword, lastSignInByUserId } from "@/lib/users";
 
 const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
       pageSize: url.searchParams.get("pageSize") ?? undefined,
     });
 
-    const [total, data] = await Promise.all([
+    const [total, data, activeOwners] = await Promise.all([
       db.user.count(),
       db.user.findMany({
         orderBy: [{ isActive: "desc" }, { name: "asc" }],
@@ -35,9 +35,21 @@ export async function GET(request: Request) {
         take: pageSize,
         select: { id: true, name: true, email: true, role: true, isActive: true, mustChangePassword: true },
       }),
+      db.user.count({ where: { role: "OWNER", isActive: true } }),
     ]);
 
-    return NextResponse.json({ data, meta: { page, pageSize, total } });
+    // Waktu login terakhir diambil dari Supabase Auth. Kalau tidak bisa dibaca,
+    // daftar tetap served tanpa keterangan login.
+    const lastSignIn = await lastSignInByUserId(data.map((user) => user.id));
+
+    return NextResponse.json({
+      data: data.map((user) => ({
+        ...user,
+        lastSignInAt: lastSignIn.get(user.id) ?? null,
+        isLastOwner: user.role === "OWNER" && user.isActive && activeOwners <= 1,
+      })),
+      meta: { page, pageSize, total },
+    });
   } catch (error) {
     return errorResponse(error);
   }

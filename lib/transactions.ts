@@ -162,6 +162,15 @@ const transactionInclude = {
       direction: true,
       purchasePrice: true,
       reason: true,
+      batch: {
+        select: {
+          id: true,
+          batchCode: true,
+          quantity: true,
+          reservedQuantity: true,
+          expiryDate: true,
+        },
+      },
       product: {
         select: {
           id: true,
@@ -200,6 +209,15 @@ function serializeTransaction(transaction: Prisma.TransactionGetPayload<{ includ
       direction: item.direction,
       purchasePrice: item.purchasePrice?.toNumber() ?? null,
       reason: item.reason,
+      // Snapshot stok batch supaya antrean persetujuan bisa menghitung konflik 409.
+      batch: item.batch
+        ? {
+            batchCode: item.batch.batchCode,
+            quantity: item.batch.quantity.toNumber(),
+            reservedQuantity: item.batch.reservedQuantity.toNumber(),
+            expiryDate: item.batch.expiryDate,
+          }
+        : null,
     })),
   };
 }
