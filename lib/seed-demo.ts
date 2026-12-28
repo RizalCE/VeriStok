@@ -283,6 +283,105 @@ export async function seedUnits(db: Pick<PrismaClient, "unit">) {
   }
 }
 
+/** Klien yang dipakai pembersihan: bisa PrismaClient atau klien transaksi. */
+type DbPembersih = Pick<
+  PrismaClient,
+  "product" | "stockBatch" | "transactionItem" | "transaction" | "auditLog"
+>;
+
+/**
+ * Hapus barang ber-SKU `prefixSku` beserta batch-nya dan transaksi yang
+ * menyentuhnya.
+ *
+ * Transaksi yang dihapus bukan hanya yang ber-key "demo-": transaksi yang
+ * dibuat lewat aplikasi memakai idempotency key acak, dan itemnya masih
+ * menunjuk barang seed. Tanpa dihapus, barang seed tidak bisa dihapus karena
+ * foreign key.
+ */
+export async function hapusBarangSeed(db: DbPembersih, prefixSku: string) {
+  const barangSeed = await db.product.findMany({
+    where: { sku: { startsWith: prefixSku } },
+    select: { id: true },
+  });
+  const barangSeedIds = barangSeed.map((row) => row.id);
+  if (barangSeedIds.length === 0) return;
+
+  const batchSeed = await db.stockBatch.findMany({
+    where: { productId: { in: barangSeedIds } },
+    select: { id: true },
+  });
+  const batchSeedIds = batchSeed.map((row) => row.id);
+
+  const itemSeed = await db.transactionItem.findMany({
+    where: {
+      OR: [
+        { productId: { in: barangSeedIds } },
+        ...(batchSeedIds.length > 0 ? [{ batchId: { in: batchSeedIds } }] : []),
+      ],
+    },
+    select: { transactionId: true },
+  });
+  const transaksiTersentuh = [...new Set(itemSeed.map((row) => row.transactionId))];
+
+  if (transaksiTersentuh.length > 0) {
+    await db.transactionItem.deleteMany({ where: { transactionId: { in: transaksiTersentuh } } });
+    await db.transaction.deleteMany({ where: { id: { in: transaksiTersentuh } } });
+    await db.auditLog.deleteMany({ where: { entity: "transaction", entityId: { in: transaksiTersentuh } } });
+  }
+
+  await db.auditLog.deleteMany({ where: { entity: "product", entityId: { in: barangSeedIds } } });
+  await db.stockBatch.deleteMany({ where: { productId: { in: barangSeedIds } } });
+  await db.product.deleteMany({ where: { id: { in: barangSeedIds } } });
+}
+
+/**
+ * Bersihkan baris milik seed: transaksi ber-key "demo-", barang ber-SKU
+ * `prefixSku`, dan kategori/supplier bernama sama dengan daftar seed yang
+ * sudah tidak dipakai. User tidak disentuh.
+ */
+export async function bersihkanDataSeed(db: PrismaClient, prefixSku = "BRG-") {
+  // Semua penghapusan dalam satu transaksi: kalau salah satu langkah gagal,
+  // database tidak tertinggal dalam keadaan setengah jadi.
+  await db.$transaction(async (tx) => {
+    const transaksiSeed = await tx.transaction.findMany({
+      where: { idempotencyKey: { startsWith: "demo-" } },
+      select: { id: true },
+    });
+    const transaksiSeedIds = transaksiSeed.map((row) => row.id);
+    if (transaksiSeedIds.length > 0) {
+      await tx.transactionItem.deleteMany({ where: { transactionId: { in: transaksiSeedIds } } });
+      await tx.transaction.deleteMany({ where: { id: { in: transaksiSeedIds } } });
+      await tx.auditLog.deleteMany({ where: { entity: "transaction", entityId: { in: transaksiSeedIds } } });
+    }
+
+    await hapusBarangSeed(tx, prefixSku);
+
+    const namaKategoriSeed = KATEGORI.map((kategori) => kategori.nama);
+    const kategoriSeed = await tx.category.findMany({
+      where: { name: { in: namaKategoriSeed } },
+      select: { id: true },
+    });
+    const kategoriSeedIds = kategoriSeed.map((row) => row.id);
+    if (kategoriSeedIds.length > 0) {
+      await tx.auditLog.deleteMany({ where: { entity: "category", entityId: { in: kategoriSeedIds } } });
+      // Kategori yang masih dipakai barang lain tetap dibiarkan.
+      await tx.category.deleteMany({ where: { id: { in: kategoriSeedIds }, products: { none: {} } } });
+    }
+
+    const namaSupplierSeed = SUPPLIER.map(([nama]) => nama);
+    const supplierSeed = await tx.supplier.findMany({
+      where: { name: { in: namaSupplierSeed } },
+      select: { id: true },
+    });
+    const supplierSeedIds = supplierSeed.map((row) => row.id);
+    if (supplierSeedIds.length > 0) {
+      await tx.auditLog.deleteMany({ where: { entity: "supplier", entityId: { in: supplierSeedIds } } });
+      // Supplier yang masih dipakai transaksi lain tetap dibiarkan.
+      await tx.supplier.deleteMany({ where: { id: { in: supplierSeedIds }, transactions: { none: {} } } });
+    }
+  });
+}
+
 export async function seedDemoData(db: PrismaClient) {
   const owner = await db.user.findUnique({ where: { email: demoEmail("OWNER") } });
   const admin = await db.user.findUnique({ where: { email: demoEmail("ADMIN") } });
@@ -293,54 +392,7 @@ export async function seedDemoData(db: PrismaClient) {
     );
   }
 
-  // Bersihkan data seed sebelumnya. Hanya baris milik seed yang dihapus:
-  // transaksi ber-key "demo-", barang ber-SKU "BRG-", dan kategori/supplier
-  // bernama sama dengan daftar seed yang sudah tidak dipakai. User tidak disentuh.
-  const transaksiSeed = await db.transaction.findMany({
-    where: { idempotencyKey: { startsWith: "demo-" } },
-    select: { id: true },
-  });
-  const transaksiSeedIds = transaksiSeed.map((row) => row.id);
-  if (transaksiSeedIds.length > 0) {
-    await db.transactionItem.deleteMany({ where: { transactionId: { in: transaksiSeedIds } } });
-    await db.transaction.deleteMany({ where: { id: { in: transaksiSeedIds } } });
-    await db.auditLog.deleteMany({ where: { entity: "transaction", entityId: { in: transaksiSeedIds } } });
-  }
-
-  const barangSeed = await db.product.findMany({
-    where: { sku: { startsWith: "BRG-" } },
-    select: { id: true },
-  });
-  const barangSeedIds = barangSeed.map((row) => row.id);
-  if (barangSeedIds.length > 0) {
-    await db.auditLog.deleteMany({ where: { entity: "product", entityId: { in: barangSeedIds } } });
-    await db.stockBatch.deleteMany({ where: { productId: { in: barangSeedIds } } });
-    await db.product.deleteMany({ where: { id: { in: barangSeedIds } } });
-  }
-
-  const namaKategoriSeed = KATEGORI.map((kategori) => kategori.nama);
-  const kategoriSeed = await db.category.findMany({
-    where: { name: { in: namaKategoriSeed } },
-    select: { id: true },
-  });
-  const kategoriSeedIds = kategoriSeed.map((row) => row.id);
-  if (kategoriSeedIds.length > 0) {
-    await db.auditLog.deleteMany({ where: { entity: "category", entityId: { in: kategoriSeedIds } } });
-    // Kategori yang masih dipakai barang lain tetap dibiarkan.
-    await db.category.deleteMany({ where: { id: { in: kategoriSeedIds }, products: { none: {} } } });
-  }
-
-  const namaSupplierSeed = SUPPLIER.map(([nama]) => nama);
-  const supplierSeed = await db.supplier.findMany({
-    where: { name: { in: namaSupplierSeed } },
-    select: { id: true },
-  });
-  const supplierSeedIds = supplierSeed.map((row) => row.id);
-  if (supplierSeedIds.length > 0) {
-    await db.auditLog.deleteMany({ where: { entity: "supplier", entityId: { in: supplierSeedIds } } });
-    // Supplier yang masih dipakai transaksi lain tetap dibiarkan.
-    await db.supplier.deleteMany({ where: { id: { in: supplierSeedIds }, transactions: { none: {} } } });
-  }
+  await bersihkanDataSeed(db);
 
   const unitByCode = new Map((await db.unit.findMany()).map((unit) => [unit.code, unit]));
 

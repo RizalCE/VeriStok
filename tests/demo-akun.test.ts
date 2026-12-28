@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { ApiError } from "@/lib/api";
 import { demoEmail, demoEmails, demoModeAktif, ensureDemoAccounts, hapusAkunPengunjung, isDemoEmail } from "@/lib/demo";
-import { seedUnits } from "@/lib/seed-demo";
+import { seedUnits, hapusBarangSeed } from "@/lib/seed-demo";
 import { assertBolehDiubah } from "@/lib/users";
 import { GET as resetDemo } from "@/app/api/v1/cron/reset-demo/route";
 
@@ -105,6 +105,60 @@ describe("seed akun demo", () => {
     await seedUnits(db);
     expect(await db.unit.count()).toBe(jumlah);
     expect(jumlah).toBeGreaterThanOrEqual(9);
+  });
+
+  it("hapus transaksi yang menyentuh barang seed walau key-nya bukan demo", async () => {
+    // Regresi: transaksi yang dibuat lewat aplikasi memakai idempotency key
+    // acak. Kalau tidak ikut dihapus, barang seed tidak bisa dihapus karena
+    // foreign key dan reset data demo gagal dengan error 500.
+    const prefix = "UJISEED-";
+    const email = `uji-seed-${crypto.randomUUID()}@example.com`;
+    const user = await db.user.create({
+      data: { id: crypto.randomUUID(), name: "Penguji Seed", email, role: "STAFF" },
+    });
+    dibuat.push(user.id);
+
+    const kategori = await db.category.create({
+      data: { id: crypto.randomUUID(), name: `Kategori ${crypto.randomUUID()}` },
+    });
+    const unit = await db.unit.findFirst();
+    if (!unit) throw new Error("Satuan belum ada; jalankan seed dulu.");
+
+    const produk = await db.product.create({
+      data: {
+        id: crypto.randomUUID(),
+        sku: `${prefix}${crypto.randomUUID().slice(0, 8)}`,
+        name: "Barang Uji Seed",
+        categoryId: kategori.id,
+        unitId: unit.id,
+      },
+    });
+    const batch = await db.stockBatch.create({
+      data: { productId: produk.id, batchCode: "BATCH-UJI", quantity: 10 },
+    });
+    const transaksi = await db.transaction.create({
+      data: {
+        type: "OUT",
+        status: "PENDING",
+        createdById: user.id,
+        idempotencyKey: crypto.randomUUID(),
+        requestHash: crypto.randomUUID(),
+        items: {
+          create: {
+            productId: produk.id,
+            batchId: batch.id,
+            batchCode: batch.batchCode,
+            quantity: 1,
+            direction: "DECREASE",
+          },
+        },
+      },
+    });
+
+    await hapusBarangSeed(db, prefix);
+
+    expect(await db.product.findUnique({ where: { id: produk.id } })).toBeNull();
+    expect(await db.transaction.findUnique({ where: { id: transaksi.id } })).toBeNull();
   });
 });
 
