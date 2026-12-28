@@ -24,13 +24,48 @@ Spesifikasi lengkap ada di `.docs/PRD.md`.
 
 ## Demo publik
 
-- Tautan: `https://veristok.vercel.app` (ganti dengan URL deploy Anda)
+- Tautan: `https://veristok.vercel.app` (belum ada; isi setelah deploy pertama)
 - Akun demo: `DEMO_OWNER_EMAIL`, `DEMO_ADMIN_EMAIL`, `DEMO_STAFF_EMAIL`
   (bawaan: `owner@gmail.com`, `admin@gmail.com`, `staff@gmail.com`)
 - Password: bersama untuk ketiganya, diambil dari env `DEMO_PASSWORD`
 
 > Tangkapan layar belum disertakan. UI masih dalam tahap perbaikan, jadi
 > screenshot akan ditambahkan setelah tampilan selesai dirapikan.
+
+## Deploy ke Vercel
+
+Target deploy adalah Vercel + Supabase. Yang perlu disiapkan:
+
+1. **Link project.** `npx vercel link` lalu `npx vercel env pull .env.production.local`.
+2. **Isi env production** (dashboard Vercel > Settings > Environment Variables):
+
+   | Nama | Nilai |
+   | --- | --- |
+   | `DATABASE_URL` | Transaction pooler Supabase, port **6543**, `?sslmode=require&uselibpqcompat=true&pgbouncer=true` |
+   | `NEXT_PUBLIC_SUPABASE_URL` | URL project Supabase |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Kunci publishable/anon |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Kunci service_role (server only) |
+   | `CRON_SECRET` | Token acak panjang; Vercel mengirimnya sebagai `Authorization: Bearer ...` ke endpoint cron |
+   | `DEMO_MODE` | `true` untuk environment demo |
+   | `DEMO_PASSWORD` | Password bersama untuk 3 akun demo |
+   | `DEMO_OWNER_EMAIL` / `DEMO_ADMIN_EMAIL` / `DEMO_STAFF_EMAIL` | Email akun demo |
+
+   `DATABASE_URL` wajib memakai port 6543: session pooler (5432) menahan
+   koneksi dan akan habis dipakai oleh fungsi serverless.
+3. **Migrasi dan seed**, dijalankan satu kali dari mesin lokal dengan
+   `DATABASE_URL` produksi (backup database dulu):
+
+   ```bash
+   npx prisma migrate deploy
+   npx prisma db seed
+   ```
+
+   Seed tidak ikut build script, jadi tiap deploy tidak mengulang data demo.
+4. **Deploy**: `npx vercel --prod`, lalu verifikasi `GET /api/v1/health`
+   mengembalikan `200` dan ketiga akun demo bisa login.
+
+Environment non-demo (produksi nyata) sebaiknya memakai `DEMO_MODE=false`:
+`reset-demo` akan menolak diri sendiri dan data tidak bisa terhapus.
 
 ## Menjalankan secara lokal
 
@@ -104,7 +139,7 @@ flowchart TD
 
 ## Endpoint cron
 
-| Endpoint | Jadwal | Fungsi |
+| Endpoint | Jadwal (UTC) | Fungsi |
 | --- | --- | --- |
 | `GET /api/v1/cron/expire-pending` | harian 03:00 | Membatalkan pengajuan PENDING yang lewat 7 hari |
 | `GET /api/v1/cron/reset-demo` | Minggu 04:00 | Menghapus akun buatan pengunjung lalu membuat ulang data demo |
@@ -114,6 +149,11 @@ Semua endpoint cron memakai header `Authorization: Bearer <CRON_SECRET>`.
 `reset-demo` menolak jalan kalau `DEMO_MODE` bukan `true`, jadi data di
 environment yang bukan demo tidak pernah terhapus.
 
+> Jadwal di atas memakai UTC. Pada paket Hobby Vercel, cron dijalankan paling
+> cepat sekali sehari dan bisa menyala kapan saja di dalam jam tersebut
+> (mis. 04:00 UTC bisa jadi 04:37 UTC). Setelah deploy, cek log cron di
+> dashboard Vercel untuk melihat waktu Pastinya.
+
 ## Perintah yang tersedia
 
 | Perintah | Fungsi |
@@ -122,9 +162,11 @@ environment yang bukan demo tidak pernah terhapus.
 | `npm run build` | Build produksi (termasuk `prisma generate`) |
 | `npm run lint` / `npm run typecheck` | ESLint dan TypeScript |
 | `npm test` | Vitest (butuh database; jalankan tanpa dev server aktif) |
+| `npm run test:e2e` | Playwright (butuh akun demo ter-seed; dev server dinyalakan otomatis) |
 | `npm run db:migrate` / `db:deploy` | Migrasi database pengembangan / produksi |
 | `npm run db:seed` | Seed satuan + akun demo + data demo |
 | `npm run db:seed:dummy` | Hanya data demo |
+| `npm run db:seed:perf` | Seed performa 10.000 SKU + mengukur query daftar barang |
 | `npm run db:studio` | Prisma Studio |
 | `npm run user:create` | Membuat satu user Owner dari terminal |
 
@@ -139,12 +181,68 @@ lib/                 Logika domain (stok, transaksi, dashboard, auth, demo)
 prisma/              Schema, migrasi, dan seed
 scripts/             Skrip operasional (seed, buat user, screenshot)
 tests/               Uji Vitest
+e2e/                 Uji E2E Playwright
 design/              Referensi desain lokal (tidak ikut commit)
 ```
+
+## Uji E2E
+
+`npm run test:e2e` menjalankan Playwright terhadap aplikasi yang sedang
+berjalan (dev server dinyalakan otomatis bila belum ada). Dua skenario:
+
+- halaman yang dilindungi mengarahkan pengunjung ke halaman masuk;
+- alur utama: Staff mengajukan barang keluar, Admin menyetujui, dan stok
+  barang berkurang satu.
+
+Syarat: database sudah di-seed (`npm run db:seed`) dan `DEMO_PASSWORD` terisi.
+Password akun demo dibaca dari env `DEMO_PASSWORD` (atau `E2E_PASSWORD`).
+
+Di CI, job `e2e` berjalan hanya kalau secret GitHub `DEMO_PASSWORD`,
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, dan
+`SUPABASE_SERVICE_ROLE_KEY` sudah diisi. Tanpa secret, job itu **dilewati**,
+bukan dianggap lolos.
+
+## Checklist rilis v1
+
+Status di bawah diverifikasi dari isi repo, kecuali baris "Perlu tindakan
+manual" yang harus dicek di dashboard Supabase, GitHub, atau Vercel.
+
+| Item | Status | Bukti |
+| --- | --- | --- |
+| RLS aktif di tabel internal | Terpenuhi | migrasi `20261216185748_add_rls_prisma_migrations`, tanpa policy |
+| Otorisasi per role di server | Terpenuhi | `lib/auth.ts`, dicek di setiap Route Handler |
+| Sesi diverifikasi dengan `getUser()` | Terpenuhi | `lib/auth.ts` |
+| `must_change_password` dipaksa | Terpenuhi | `requireUser()` |
+| `status` dan `approved_by` diisi server | Terpenuhi | validasi Zod di Route Handler |
+| Anti-CSRF (cek `Origin`) | Terpenuhi | `assertSameOrigin` di `lib/api.ts` |
+| Endpoint cron wajib token | Terpenuhi | 401 tanpa header `Authorization` |
+| Akun demo terkunci saat `DEMO_MODE=true` | Terpenuhi | 403 `DEMO_ACCOUNT_PROTECTED` |
+| Rate limit login | Terpenuhi | `lib/login-lock.ts` (5 gagal / 15 menit) |
+| Audit log hanya bisa dibaca | Terpenuhi | hanya ada `GET /api/v1/audit-logs` |
+| Header keamanan | Terpenuhi | `next.config.ts` (CSP, HSTS, nosniff) |
+| Pagination dan batas Zod | Terpenuhi | `pageSize` maksimal 100, quantity positif, alasan 500 karakter |
+| Sesi dicabut setelah ganti password | Terpenuhi | `passwordChangedAt` + `isSessionStale` |
+| CI: lint, typecheck, Vitest, build | Terpenuhi | `.github/workflows/ci.yml` |
+| Uji E2E alur utama | Terpenuhi | `e2e/alur-utama.spec.ts` |
+| CI: Playwright | Tertunda | job `e2e` butuh secret Supabase; tanpa secret dilewati |
+| Dependabot | Sengaja dimatikan | commit `2afa6d8`; pembaruan keamanan tetap otomatis di GitHub |
+| Seed performa 10.000 SKU (< 2 detik) | Terpenuhi | `npm run db:seed:perf`: 10.000 SKU, query daftar barang 1.535 ms |
+| Backup database dan uji restore | Perlu tindakan manual | dashboard Supabase |
+| Project Supabase dev dan prod terpisah | Perlu tindakan manual | dashboard Supabase |
+| Signup publik dimatikan | Perlu tindakan manual | dashboard Supabase > Authentication |
+| Branch protection `main` | Perlu tindakan manual | pengaturan repository GitHub |
+| Secret scanning GitHub | Perlu tindakan manual | pengaturan repository GitHub |
+| Migrasi produksi (`migrate deploy`) didahului backup | Perlu tindakan manual | lihat bagian Deploy |
+
+Catatan performa: `listProducts` masih memuat seluruh barang ke memori sebelum
+di-paginasi. Pada 10.000 SKU, query daftar barang sudah 1,5 detik, jadi
+pushing pagination ke database perlu jadi prioritas kalau jumlah SKU terus
+bertambah. Bersihkan data uji dengan `npm run db:seed:perf -- --bersihkan`.
 
 ## Status implementasi
 
 Tahap 1 sampai 7 dari PRD selesai. Tahap 8 (review checklist syarat rilis v1)
-sedang dikerjakan: Playwright belum dijalankan di CI, dan beberapa poin
-operasional (backup, branch protection, project Supabase terpisah) belum
-diverifikasi.
+sudah dikerjakan sampai batas yang bisa diverifikasi dari repo: ada uji E2E
+Playwright yang benar-benar berjalan, checklist rilis tercatat di README, dan
+butuh hanya tersisa butir operasional yang hanya bisa dicek di dashboard
+Supabase, GitHub, dan Vercel (lihat tabel "Checklist rilis v1").

@@ -11,11 +11,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:seed": "prisma db seed",
     "db:seed:dummy": "tsx scripts/seed-dummy.ts",
+    "db:seed:perf": "tsx scripts/seed-perf.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "user:create": "tsx scripts/create-user.ts"
@@ -41,6 +43,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.5",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
