@@ -24,10 +24,13 @@ Spesifikasi lengkap ada di `.docs/PRD.md`.
 
 ## Demo publik
 
-- Tautan: `https://veristok.vercel.app` (belum ada; isi setelah deploy pertama)
+- Tautan: **https://veristok.vercel.app**
 - Akun demo: `DEMO_OWNER_EMAIL`, `DEMO_ADMIN_EMAIL`, `DEMO_STAFF_EMAIL`
   (bawaan: `owner@gmail.com`, `admin@gmail.com`, `staff@gmail.com`)
 - Password: bersama untuk ketiganya, diambil dari env `DEMO_PASSWORD`
+
+Data demo direset otomatis setiap Minggu (lihat bagian "Endpoint cron"), jadi
+kondisi gudang selalu kembali ke kondisi awal.
 
 > Tangkapan layar belum disertakan. UI masih dalam tahap perbaikan, jadi
 > screenshot akan ditambahkan setelah tampilan selesai dirapikan.
@@ -228,11 +231,11 @@ manual" yang harus dicek di dashboard Supabase, GitHub, atau Vercel.
 | Dependabot | Sengaja dimatikan | commit `2afa6d8`; pembaruan keamanan tetap otomatis di GitHub |
 | Seed performa 10.000 SKU (< 2 detik) | Terpenuhi | `npm run db:seed:perf`: 10.000 SKU, query daftar barang 1.535 ms |
 | Backup database dan uji restore | Perlu tindakan manual | dashboard Supabase |
-| Project Supabase dev dan prod terpisah | Perlu tindakan manual | dashboard Supabase |
+| Project Supabase dev dan prod terpisah | Sengaja dipakai bersama | Satu project Supabase dipakai dev dan demo; cron reset-demo Minggu juga menyapu data dev. Pisahkan kalau nanti ada data nyata yang harus dilindungi |
 | Signup publik dimatikan | Perlu tindakan manual | dashboard Supabase > Authentication |
 | Branch protection `main` | Perlu tindakan manual | pengaturan repository GitHub |
 | Secret scanning GitHub | Perlu tindakan manual | pengaturan repository GitHub |
-| Migrasi produksi (`migrate deploy`) didahului backup | Perlu tindakan manual | lihat bagian Deploy |
+| Migrasi produksi (`migrate deploy`) didahului backup | Terpenuhi | `prisma migrate deploy` dijalankan manual ke database demo sebelum deploy pertama |
 
 Catatan performa: `listProducts` masih memuat seluruh barang ke memori sebelum
 di-paginasi. Pada 10.000 SKU, query daftar barang sudah 1,5 detik, jadi
